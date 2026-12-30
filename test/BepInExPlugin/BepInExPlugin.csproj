@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><AssemblyName>RailLoaderTest.BepInEx</AssemblyName></PropertyGroup>
+  <ItemGroup>
+    <Reference Include="0Harmony"><HintPath>$(BepInExDir)\0Harmony.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="BepInEx.Core"><HintPath>$(BepInExDir)\BepInEx.Core.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="BepInEx.NET.Common"><HintPath>$(BepInExDir)\BepInEx.NET.Common.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+</Project>

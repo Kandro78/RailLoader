@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Built three times by tools\build.ps1 -Test with Where=ThrowInLoad, ThrowInEvent, ThrowInHook. -->
+  <PropertyGroup>
+    <AssemblyName>$(Where)</AssemblyName>
+    <DefineConstants>$(DefineConstants);$(Where)</DefineConstants>
+    <IntermediateOutputPath>obj\$(Where)\</IntermediateOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="RailLoader.SDK"><HintPath>..\..\bin\dist\RailLoader\lib\RailLoader.SDK.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="0Harmony"><HintPath>$(BepInExDir)\0Harmony.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+</Project>

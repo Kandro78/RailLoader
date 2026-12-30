@@ -1,0 +1,87 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using HarmonyLib;
+using Microsoft.Xna.Framework.Input;
+using RailLoader.SDK;
+
+namespace RailLoader
+{
+    internal static class Loader
+    {
+        public const string GameVersion = "1.3.1.2";
+        public static readonly string Version = typeof(Loader).Assembly.GetName().Version.ToString(3);
+        public static List<Mod> Mods = new List<Mod>();
+        public static ModConfig Config;
+        public static Setting<string> Hotkey;
+        /// Problems that belong to no mod.
+        public static readonly List<string> Problems = new List<string>();
+        public static readonly System.Collections.Concurrent.ConcurrentQueue<Action> NextTick = new System.Collections.Concurrent.ConcurrentQueue<Action>();
+        private static readonly ModsWindow window = new ModsWindow();
+        private static bool keyWasDown;
+
+        // Runs after the game's assembly is loaded and before its Main.
+        public static void Start()
+        {
+            LogFile.Init(Path.Combine(Boot.Home, "RailLoader.log"));
+            LogFile.Info("RailLoader " + Version + ", game " + typeof(tb).Assembly.GetName().Version + ", Harmony " + typeof(Harmony).Assembly.GetName().Version + " from " + typeof(Harmony).Assembly.Location);
+            Guard.Fault = OnFault;
+            Config = new ModConfig(Path.Combine(Boot.Home, "config.json"), "RailLoader");
+            Hotkey = Config.Choice("hotkey", "Open this window", "F7", new[] { "Off", "F4", "F6", "F7", "F10", "F11", "F12", "Insert", "Home" },
+                "Works in the main menu and in the game. The main menu also has a Mods entry.");
+            var harmony = new Harmony("railloader");
+            HarmonyFixes.Apply(harmony);
+            Step("Checking the game version", CheckGame);
+            GameEvents.LoaderTick = Tick;
+            GameEvents.LoaderInitialized = JsonPatches.Verify;
+            GameEvents.Install(harmony);
+            Step("The Mods entry in the main menu", () => MainMenuButton.Install(harmony, window));
+            Step("Reading Mods", ReadMods);
+            Step("JSON patches", () => JsonPatches.Install(harmony, Mods));
+            foreach (Mod m in Mods.Where(m => m.State == ModState.Loaded)) m.Load();
+            Step("BepInEx plugins", BepInExBridge.Load);
+            LogFile.Info(Mods.Count(m => m.State == ModState.Loaded) + " of " + Mods.Count + " mods, " + BepInExBridge.Plugins.Count(p => p.Loaded) + " of " + BepInExBridge.Plugins.Count + " BepInEx plugins loaded");
+        }
+
+        private static void Step(string what, Action step)
+        {
+            try { step(); }
+            catch (Exception e) { Problem(what + ": " + e.Message); LogFile.Error(e.ToString()); }
+        }
+
+        public static void Problem(string text) { Problems.Add(text); LogFile.Error(text); }
+
+        private static void CheckGame()
+        {
+            List<string> moved = GameTypes.Mismatches();
+            if (moved.Count > 0)
+                Problem("This is another game version than " + GameVersion + ": " + moved.Count + " game classes moved (" + string.Join(", ", moved.Take(5)) + "...). Update RailLoader; mods may fail until then.");
+        }
+
+        private static void ReadMods()
+        {
+            string dir = Path.Combine(Boot.GameDir, "Mods");
+            Directory.CreateDirectory(dir);
+            Mods = Mod.Order(Directory.GetDirectories(dir).Where(d => File.Exists(Path.Combine(d, "mod.json"))).Select(Mod.Read).ToList());
+        }
+
+        private static void Tick()
+        {
+            while (NextTick.TryDequeue(out Action a))
+                try { a(); } catch (Exception e) { LogFile.Error("Next tick: " + e); }
+            bool down = Enum.TryParse(Hotkey.Value, out Keys key) && bpo.GetService<tb>().IsActive && Keyboard.GetState().IsKeyDown(key);
+            if (down && !keyWasDown) window.Toggle();
+            keyWasDown = down;
+        }
+
+        // Mod code threw: find the mod by its assembly and disable it.
+        private static void OnFault(Assembly assembly, string where, Exception e)
+        {
+            Mod mod = Mods.FirstOrDefault(m => m.Assemblies.Contains(assembly));
+            if (mod != null) mod.Disable(where + ": " + e.Message, e);
+            else LogFile.Error(where + ": " + e);
+        }
+    }
+}

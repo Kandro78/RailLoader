@@ -1,0 +1,1 @@
+{ "id": "test.adependent", "name": "Uses the library", "version": "2.0", "dependencies": { "test.zfirst": "1.2.0" } }

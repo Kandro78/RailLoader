@@ -1,0 +1,19 @@
+# Whitelist: only source and docs are tracked. Everything else stays out by default: game files, decompiled game code,
+# third-party DLLs, builds, archives, saves and your own paths (Local.props).
+*
+!*/
+!.gitignore
+!LICENSE
+!*.md
+!*.cs
+!*.csproj
+!*.ps1
+!*.json
+!*.config
+!Directory.Build.props
+!src/SDK/GameTypes.txt
+!licenses/*.txt
+bin/
+obj/
+deps/
+release/

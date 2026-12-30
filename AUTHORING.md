@@ -1,0 +1,90 @@
+# Writing mods for RailLoader
+
+A mod is a folder in `Mods\` with a `mod.json`. It can hold C# code, JSON patches or both. `Examples\SampleMod` has all three basics: an event, a patch and a setting.
+
+```
+Mods\MyMod\
+  mod.json
+  MyMod.dll          optional
+  patches\*.json     optional
+  config.json        written by RailLoader when a setting changes
+```
+
+## mod.json
+
+```json
+{
+  "id": "yourname.mymod",
+  "name": "My Mod",
+  "version": "1.0.0",
+  "author": "You",
+  "description": "One or two sentences for the Mods window.",
+  "assembly": "MyMod.dll",
+  "dependencies": { "other.mod": "1.2.0" }
+}
+```
+
+Only `id` matters to other mods; it defaults to the folder's name. A dependency's version is the oldest one that will do. Dependencies load first.
+
+## JSON patches
+
+```json
+{
+  "items": { "weapons\\glock17": { "weight": 1.2, "value": 300, "magazine": 20 } },
+  "characters": { "boar": { "name": "Old Boar", "level": 9, "Strength": 12, "Dodge": 40 } },
+  "feats": { "Evasive Maneuvers": { "requirements": { "Agility": 4, "Dodge": 0 } } }
+}
+```
+
+- Items and characters are named by their file below `data\rules\items` and `data\rules\characters`, without the ending.
+- Item values: `name`, `description`, `weight`, `value`, `stackLimit`, `level`, `indestructible`, `maxBattery`; weapons also `actionPoints`, `range`, `optimalRange`, `critChance`, `critDamage`, `precision`, `magazine`, `strengthRequired`, `energyPerShot`, `burstShots`; armor `armorPenalty`. Any other saved value works by the key that `ItemDefinition.Fields()` lists, for example `"WI:MS"`.
+- Character values: `name`, `level`, the base abilities and the skills.
+- Feat values: `purchasable`, `enabled`, `visible`, `veteran`, `availableToMutant`, and `requirements` (`Level`, `AnyPsi`, base abilities, skills). A requirement you name is replaced or added, 0 removes it, the others stay.
+- Patches change records as the game loads them. Items already lying in a save keep the values stored with them.
+- Typing errors show up in the Mods window under Problems once the main menu is there.
+
+## C# mods
+
+Create a .NET Framework 4.8 library for x86 that references `RailLoader\lib\RailLoader.SDK.dll` (`Private` = false; `RailLoader.SDK.xml` next to it gives you the help texts). `Examples\SampleMod\src\SampleMod.csproj` is ready to copy.
+
+```csharp
+using RailLoader.SDK;
+
+public class MyMod : RailMod
+{
+    public override void Load()
+    {
+        var on = Config.Toggle("doubleXp", "Double XP", true, "Shown as the tooltip.");
+        GameEvents.OnSaveLoaded += e => Log.Info("Hello, " + Player.Current.Name);
+    }
+}
+```
+
+| You want to | Use |
+|---|---|
+| React to the game | `GameEvents`: `OnGameInitialized`, `OnSaveLoaded`, `OnBeforeSave`, `OnAreaLoaded`, `OnTick`, `OnHitCalculation`, `OnBarterValidate` |
+| Read or change the player and others | `Player.Current`, `World.Characters`: abilities, skills, health, psi, feats, cooldowns, items |
+| Create items, read definitions | `Item.Create(path, count, quality)`, `ItemDefinition.Get(path)` |
+| Merchants | `Merchant.All`: `Restock`, `AddStock`, `Money`, `OpenBarter` |
+| Time, places, console | `World`, `DevConsole.Run("...")` |
+| Settings | `Config.Toggle`, `Slider`, `Choice`, `Text`: saved in `config.json` and shown in the Mods window |
+| Your own window in the game's style | Derive from `ModWindow` |
+| Find an obfuscated class | `GameTypes.Get("Character")`; `GameTypes.Names` lists all |
+| Hook a method | `Hooks.Before`, `Hooks.After`, `Hooks.PatchAll` |
+
+`Player.Current` is null in the main menu. All events run on the game's main thread; do your work there too.
+
+## Hooks
+
+```csharp
+Hooks.After(GameTypes.Get("Item").GetProperty("Weight").GetGetMethod(), Hooks.Method(typeof(MyMod), nameof(Lighter)));
+private static void Lighter(ref double __result) => __result *= 0.5;
+```
+
+Hooks are [HarmonyX](https://github.com/BepInEx/HarmonyX/wiki) patches, with one difference: in a 32-bit process, plain HarmonyX crashes on instance methods that return `double` or `long`. RailLoader repairs that at start for all mods and BepInEx plugins. Should the repair ever fail, `Hooks` refuses such a method with a message; hook the method that calls it, or a static one, instead. `Hooks.Problem(method)` tells you beforehand.
+
+Don't ship your own `0Harmony.dll`.
+
+## When a mod fails
+
+An exception in `Load`, in an event handler or in a hook switches the mod off until the next start: its handlers and hooks are removed, the error is in the Mods window and in `RailLoader\RailLoader.log`. What it changed before that stays changed. BepInEx plugins follow BepInEx's own rules: an error in `Load` is caught, one in a later Harmony patch is not.

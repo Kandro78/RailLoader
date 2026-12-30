@@ -1,0 +1,81 @@
+# The self-test in the real game: installs bin\dist and bin\test, starts underrail.exe, lets the self-test mod play
+# through its checks, then puts everything back and compares hashes. Run tools\build.ps1 -Test first.
+# Needs a save of yours ("Resume Last Saved" is used), Steam running. Screenshots go to bin\shots.
+# With TestTools set in Local.props it waits for the shared game lock and runs on a hidden desktop.
+param([int]$Timeout = 300, [int]$WaitLock = 120)
+$ErrorActionPreference = 'Stop'
+$root = Split-Path $PSScriptRoot
+$props = (& dotnet msbuild "$root\src\SDK\RailLoader.SDK.csproj" -getProperty:GameDir -getProperty:TestTools | ConvertFrom-Json).Properties
+$g = $props.GameDir
+$docs = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'My Games\Underrail'
+$bak = "$root\bin\selftest-backup"
+$shots = "$root\bin\shots"
+$hidden = [bool]$props.TestTools
+if ($hidden) { . "$($props.TestTools)\selftest-common.ps1"; . "$($props.TestTools)\start-hidden-desktop.ps1" }
+
+function Hashes($dir) { Get-ChildItem $dir -Recurse -File | ForEach-Object { $_.FullName.Substring($dir.Length) + ' ' + (Get-FileHash $_.FullName -Algorithm SHA256).Hash } }
+function Mirror($from, $to) { robocopy $from $to /MIR /NJH /NJS /NFL /NDL /NP | Out-Null; if ($LASTEXITCODE -ge 8) { throw "copying $from to $to failed" } }
+# Everything in the game folder except the 5 GB of game data
+function GameFiles { Get-ChildItem $g -Exclude 'data' | ForEach-Object { if ($_.PSIsContainer) { Get-ChildItem $_.FullName -Recurse -File } else { $_ } } | ForEach-Object { "$($_.FullName) $($_.Length) $($_.LastWriteTimeUtc.Ticks)" } }
+function DataState { Get-ChildItem "$g\data" -Recurse -File | ForEach-Object { "$($_.FullName) $($_.Length) $($_.LastWriteTimeUtc.Ticks)" } }
+
+$ours = 'underrail.exe.config', 'RailLoader', 'Mods', 'BepInEx', 'UnderrailCheats.ini', 'UnderrailCheats.log'
+$game = $null; $ok = $false
+if ($hidden) { $build = Save-Build "$root\bin\dist", "$root\bin\test"; Enter-GameLock 'Underrail' $WaitLock }
+else { $build = "$root\bin" }
+try {
+    if (Get-Process underrail, UnderrailCheats -ErrorAction SilentlyContinue) { throw 'Close the game first.' }
+    # A backup that is still there comes from a run that did not finish; it may be the only good copy of the saves.
+    if (Test-Path $bak) { throw "$bak is left from a run that was cut off. Compare it with $docs, then delete it." }
+    New-Item "$bak\docs", "$bak\game" -ItemType Directory -Force | Out-Null
+    Mirror $docs "$bak\docs"
+    $saves = Hashes $docs; $files = GameFiles; $data = DataState
+    foreach ($i in $ours) { if (Test-Path "$g\$i") { Move-Item "$g\$i" "$bak\game" } }
+    $moved = $true
+
+    Copy-Item "$build\dist\*" $g -Recurse
+    Copy-Item "$build\test\Mods" $g -Recurse
+    New-Item "$g\BepInEx" -ItemType Directory | Out-Null
+    Copy-Item "$build\test\plugins" "$g\BepInEx" -Recurse
+    if (Test-Path $shots) { Remove-Item $shots -Recurse -Force }
+    New-Item $shots -ItemType Directory | Out-Null
+    $env:RAILLOADER_SHOTS = $shots
+
+    if ($hidden) { $game = Start-HiddenSteamGame "$g\underrail.exe" '250520' -Dxvk 'x32' }
+    else { $game = Start-Process "$g\underrail.exe" -WorkingDirectory $g -PassThru }
+    $log = "$g\RailLoader\RailLoader.log"
+    $end = (Get-Date).AddSeconds($Timeout); $done = $false; $seen = 0
+    while ((Get-Date) -lt $end -and -not $done) {
+        Start-Sleep -Milliseconds 500
+        if (-not (Test-Path $log)) { continue }
+        $lines = @(Get-Content $log -Encoding UTF8)
+        if ($hidden) { foreach ($l in $lines[$seen..$lines.Count]) { if ($l -match 'SELFTEST PASS (resolution|save|player)') { Add-Mark $Matches[1] } } }
+        $seen = $lines.Count
+        $done = [bool]($lines -match 'SELFTEST done')
+        if (-not (Get-Process underrail -ErrorAction SilentlyContinue)) { 'The game is no longer running'; break }
+    }
+    if (Test-Path $log) { Copy-Item $log "$root\bin\selftest.log" -Force; $lines = @(Get-Content $log -Encoding UTF8); $lines }
+    if (Test-Path "$g\BepInEx\LogOutput.log") { Copy-Item "$g\BepInEx\LogOutput.log" "$root\bin\selftest-bepinex.log" -Force }
+    $crash = @(Get-ChildItem $g -Filter 'CrashLog*')
+    foreach ($c in $crash) { if ($files -notmatch [regex]::Escape($c.FullName)) { "CRASH LOG $($c.Name)"; Get-Content $c.FullName; Remove-Item $c.FullName } }
+    $fails = @($lines -match 'SELFTEST FAIL').Count
+    $ok = $done -and $fails -eq 0
+    if (-not $done) { "NO 'SELFTEST done' within $Timeout s" }
+}
+finally {
+    try {
+        $env:RAILLOADER_SHOTS = $null
+        if ($hidden -and $game) { Close-HiddenGame $game 'underrail' -GraceSec 0 | Out-Null }
+        elseif ($game -and -not $game.HasExited) { Stop-Process -Id $game.Id -Force; $game.WaitForExit() }
+        if ($moved) {
+            foreach ($i in $ours) { if (Test-Path "$g\$i") { Remove-Item "$g\$i" -Recurse -Force } }
+            Get-ChildItem "$bak\game" | Move-Item -Destination $g
+            Mirror "$bak\docs" $docs
+            $diffs = @(Compare-Object $saves @(Hashes $docs)) + @(Compare-Object $files @(GameFiles)) + @(Compare-Object $data @(DataState))
+            if ($diffs) { $ok = $false; "NOT RESTORED:"; $diffs | ForEach-Object InputObject; "backup kept in $bak" }
+            else { Remove-Item $bak -Recurse -Force; "Saves, config.dat, game folder and data restored: $($saves.Count) save files hash-equal, $($files.Count + $data.Count) game files unchanged" }
+        }
+    }
+    finally { if ($hidden) { Exit-GameLock } }
+}
+if ($ok) { 'RESULT: all checks passed' } else { 'RESULT: FAILED'; exit 1 }

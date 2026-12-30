@@ -1,0 +1,9 @@
+{
+  "id": "sample.mod",
+  "name": "Sample Mod",
+  "version": "1.0.0",
+  "author": "Your name",
+  "description": "Shows the three ways to change Underrail with RailLoader: a hook, a JSON patch and a setting.",
+  "assembly": "SampleMod.dll",
+  "dependencies": {}
+}

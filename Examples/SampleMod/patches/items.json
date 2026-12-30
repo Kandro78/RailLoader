@@ -1,0 +1,6 @@
+{
+  "items": {
+    "currency\\stygiancoin": { "weight": 0 },
+    "components\\scraps\\metalscraps": { "weight": 0.5, "value": 5 }
+  }
+}

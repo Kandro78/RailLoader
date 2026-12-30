@@ -1,0 +1,21 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+
+// Stand-in for the game: lets RailLoader start in a plain console process, without the game lock or a window.
+// tools\boottest.ps1 names this underrail.exe and puts the real game assembly beside it as underrail.dll.
+internal static class Host
+{
+    private static int Main()
+    {
+        Assembly.Load("underrail");
+        foreach (string dll in new[] { "0Harmony", "BepInEx.Core", "RailLoader.SDK" })
+            Console.WriteLine(dll + ": " + string.Join(" + ", AppDomain.CurrentDomain.GetAssemblies().Where(a => a.GetName().Name == dll).Select(a => a.GetName().Version + " " + a.Location)));
+        Assembly plugin = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == "RailLoaderTest.BepInEx");
+        if (plugin == null) { Console.WriteLine("test plugin not loaded"); return 1; }
+        Type wide = plugin.GetType("Wide");
+        Console.WriteLine("hooked double method: " + wide.GetMethod("Half").Invoke(Activator.CreateInstance(wide), new object[] { 5 }) + " (102.5 expected)");
+        return ReturnTypes.Test() ? 0 : 1;
+    }
+}

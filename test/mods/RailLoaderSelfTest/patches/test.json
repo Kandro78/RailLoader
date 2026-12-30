@@ -1,0 +1,12 @@
+{
+  "items": {
+    "weapons\\glock17": { "name": "Self-test item", "magazine": 77 },
+    "no\\such\\item": { "weight": 1 },
+    "weapons\\ak": { "wieght": 1 }
+  },
+  "characters": { "boar": { "name": "Self-test boar", "level": 9 } },
+  "feats": {
+    "Evasive Maneuvers": { "purchasable": false, "requirements": { "Agility": 3, "Dodge": 0, "Evasion": 0 } },
+    "No Such Feat": { "enabled": false }
+  }
+}

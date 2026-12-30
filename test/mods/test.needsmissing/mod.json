@@ -1,0 +1,1 @@
+{ "id": "test.needsmissing", "name": "Needs a missing mod", "dependencies": { "not.installed": "1.0" } }

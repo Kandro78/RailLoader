@@ -1,0 +1,147 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using RailLoader.SDK;
+
+namespace RailLoader
+{
+    internal enum ModState { Loaded, Disabled, Failed }
+
+    // One folder under Mods\.
+    internal sealed class Mod
+    {
+        public ModInfo Info;
+        public string[] AssemblyFiles = new string[0];
+        public readonly List<Assembly> Assemblies = new List<Assembly>();
+        public readonly List<RailMod> Instances = new List<RailMod>();
+        public ModConfig Config;
+        public Hooks Hooks;
+        public ModState State = ModState.Loaded;
+        public string Error;
+
+        public static Mod Read(string folder)
+        {
+            string id = Path.GetFileName(folder);
+            var mod = new Mod { Info = new ModInfo { Id = id, Name = id, Version = "", Author = "", Description = "", Folder = folder, Dependencies = new Dictionary<string, string>() } };
+            try
+            {
+                Dictionary<string, object> json = Json.Read(Path.Combine(folder, "mod.json"));
+                ModInfo i = mod.Info;
+                i.Id = Json.Text(json, "id", id).Trim();
+                if (i.Id.Length == 0) throw new FormatException("\"id\" is empty");
+                i.Name = Json.Text(json, "name", i.Id);
+                i.Version = Json.Text(json, "version");
+                i.Author = Json.Text(json, "author");
+                i.Description = Json.Text(json, "description");
+                i.Dependencies = Json.Object(json, "dependencies").ToDictionary(d => d.Key, d => Convert.ToString(d.Value), StringComparer.OrdinalIgnoreCase);
+                string dll = Json.Text(json, "assembly");
+                if (dll.Length > 0)
+                {
+                    string file = Path.GetFullPath(Path.Combine(folder, dll));
+                    if (!file.StartsWith(folder + "\\", StringComparison.OrdinalIgnoreCase)) throw new FormatException("\"assembly\" must be inside the mod's folder");
+                    if (!File.Exists(file)) throw new FileNotFoundException("the file named in \"assembly\" is missing: " + dll);
+                    mod.AssemblyFiles = new[] { file };
+                }
+            }
+            catch (Exception e) { mod.Fail("mod.json: " + e.Message); }
+            return mod;
+        }
+
+        public void Fail(string error)
+        {
+            State = ModState.Failed;
+            Error = error;
+            LogFile.Write("ERROR", Info.Id, "Not loaded: " + error);
+        }
+
+        // Dependencies first, otherwise by id. A missing, too old, failed or circular dependency fails the mod.
+        public static List<Mod> Order(List<Mod> mods)
+        {
+            var byId = new Dictionary<string, Mod>(StringComparer.OrdinalIgnoreCase);
+            foreach (Mod m in mods.OrderBy(m => m.Info.Id, StringComparer.OrdinalIgnoreCase))
+                if (byId.TryGetValue(m.Info.Id, out Mod first)) m.Fail("the id \"" + m.Info.Id + "\" is already used by the folder " + Path.GetFileName(first.Info.Folder));
+                else byId[m.Info.Id] = m;
+            var ordered = new List<Mod>();
+            var open = new HashSet<Mod>();
+            void Visit(Mod m)
+            {
+                if (ordered.Contains(m)) return;
+                open.Add(m);
+                foreach (var d in m.Info.Dependencies)
+                {
+                    if (!byId.TryGetValue(d.Key, out Mod other)) { if (m.State != ModState.Failed) m.Fail("needs the mod \"" + d.Key + "\", which is not installed"); continue; }
+                    if (open.Contains(other)) { if (m.State != ModState.Failed) m.Fail("circular dependency with \"" + d.Key + "\""); continue; }
+                    Visit(other);
+                    if (m.State == ModState.Failed) continue;
+                    if (other.State == ModState.Failed) m.Fail("needs the mod \"" + d.Key + "\", which did not load");
+                    else if (Version(other.Info.Version) < Version(d.Value)) m.Fail("needs \"" + d.Key + "\" " + d.Value + " or newer, installed is " + other.Info.Version);
+                }
+                open.Remove(m);
+                ordered.Add(m);
+            }
+            foreach (Mod m in mods.OrderBy(m => m.Info.Id, StringComparer.OrdinalIgnoreCase)) Visit(m);
+            return ordered;
+        }
+
+        private static Version Version(string text)
+        {
+            string digits = new string((text ?? "").TrimStart('v', 'V', ' ').TakeWhile(c => char.IsDigit(c) || c == '.').ToArray()).Trim('.');
+            if (!digits.Contains(".")) digits = (digits.Length == 0 ? "0" : digits) + ".0";
+            if (!System.Version.TryParse(digits, out Version v)) return new Version(0, 0, 0, 0);
+            return new Version(v.Major, v.Minor, Math.Max(0, v.Build), Math.Max(0, v.Revision)); // 1.2 equals 1.2.0
+        }
+
+        // Every other mod's dependencies stay as they are: only this mod's code stops running.
+        public void Load()
+        {
+            Config = new ModConfig(Path.Combine(Info.Folder, "config.json"), Info.Id);
+            Hooks = new Hooks(Info.Id);
+            try
+            {
+                foreach (string file in AssemblyFiles)
+                {
+                    Assembly a = Assembly.LoadFrom(file);
+                    Assemblies.Add(a);
+                    Type[] types;
+                    try { types = a.GetTypes(); }
+                    catch (ReflectionTypeLoadException e) { throw new Exception(e.LoaderExceptions.FirstOrDefault()?.Message ?? e.Message, e); }
+                    List<Type> found = types.Where(t => !t.IsAbstract && typeof(RailMod).IsAssignableFrom(t)).ToList();
+                    if (found.Count == 0) throw new Exception(Path.GetFileName(file) + " has no class derived from RailMod");
+                    foreach (Type t in found)
+                    {
+                        var mod = (RailMod)Activator.CreateInstance(t, true);
+                        mod.Info = Info;
+                        mod.Log = new ModLog(Info.Id);
+                        mod.Config = Config;
+                        mod.Hooks = Hooks;
+                        Instances.Add(mod);
+                    }
+                }
+                foreach (RailMod m in Instances)
+                {
+                    m.Load();
+                    if (State != ModState.Loaded) return; // a handler it raised itself threw
+                }
+                LogFile.Write("INFO ", Info.Id, "Loaded " + Info.Name + " " + Info.Version);
+            }
+            catch (Exception e)
+            {
+                if (e is TargetInvocationException && e.InnerException != null) e = e.InnerException;
+                Disable("starting: " + e.Message, e);
+            }
+        }
+
+        // Stops the mod's code for the rest of the session. Its hooks go at the next frame: this may run inside one of them.
+        public void Disable(string reason, Exception e)
+        {
+            if (State != ModState.Loaded) return;
+            State = ModState.Disabled;
+            Error = reason;
+            LogFile.Write("ERROR", Info.Id, "Disabled for this session. " + reason + (e == null ? "" : Environment.NewLine + e));
+            foreach (Assembly a in Assemblies) GameEvents.RemoveHandlers(a);
+            Loader.NextTick.Enqueue(() => Hooks.Harmony.UnpatchSelf());
+        }
+    }
+}
