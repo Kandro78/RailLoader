@@ -87,4 +87,4 @@ Don't ship your own `0Harmony.dll`.
 
 ## When a mod fails
 
-An exception in `Load`, in an event handler or in a hook switches the mod off until the next start: its handlers and hooks are removed, the error is in the Mods window and in `RailLoader\RailLoader.log`. What it changed before that stays changed. BepInEx plugins follow BepInEx's own rules: an error in `Load` is caught, one in a later Harmony patch is not.
+An exception in `Load`, in an event handler or in a hook switches the mod off until the next start: its handlers and hooks are removed, the error is in the Mods window and in `RailLoader\RailLoader.log`. What it changed before that stays changed. Errors in a BepInEx plugin's `Load` and in its Harmony patches are caught as well, but the plugin's patches stay on; the first error of each patch is in the log, and the Mods window shows the plugin as "Has errors".

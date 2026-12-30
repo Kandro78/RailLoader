@@ -333,14 +333,17 @@ namespace RailLoader.SDK
         public void Paragraph(string text)
         {
             string line = "";
+            var lines = new List<string>();
             int width = labelWidth + controlWidth - 1;
             foreach (string word in (text ?? "").Split(new[] { ' ', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
             {
-                if (line.Length > 0 && TextWidth(font, Printable(font, line + " " + word)) > width) { Room(labelHeight); Line(line, adi.a, 0); line = "  "; }
+                if (line.Length > 0 && TextWidth(font, Printable(font, line + " " + word)) > width) { lines.Add(line); line = "  "; }
                 line = line.Length == 0 ? word : line + " " + word;
             }
-            Room(labelHeight);
-            Line(line, adi.a, spacing);
+            lines.Add(line);
+            // Kept together, unless it is longer than a whole column.
+            Room(Math.Min(lines.Count * (labelHeight + lineOffset), pageHeight - bottom - top));
+            for (int i = 0; i < lines.Count; i++) { Room(labelHeight); Line(lines[i], adi.a, i == lines.Count - 1 ? spacing : 0); }
         }
 
         private void Line(string text, Color color, int after)

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using HarmonyLib;
 using Microsoft.Xna.Framework.Input;
 using RailLoader.SDK;
@@ -26,7 +27,7 @@ namespace RailLoader
         public static void Start()
         {
             LogFile.Init(Path.Combine(Boot.Home, "RailLoader.log"));
-            LogFile.Info("RailLoader " + Version + ", game " + typeof(tb).Assembly.GetName().Version + ", Harmony " + typeof(Harmony).Assembly.GetName().Version + " from " + typeof(Harmony).Assembly.Location);
+            LogFile.Info("RailLoader " + Version + ", game " + InstalledGame() + ", Harmony " + typeof(Harmony).Assembly.GetName().Version + " from " + typeof(Harmony).Assembly.Location);
             Guard.Fault = OnFault;
             Config = new ModConfig(Path.Combine(Boot.Home, "config.json"), "RailLoader");
             Hotkey = Config.Choice("hotkey", "Open this window", "F7", new[] { "Off", "F4", "F6", "F7", "F10", "F11", "F12", "Insert", "Home" },
@@ -46,6 +47,7 @@ namespace RailLoader
             Step("JSON patches", () => JsonPatches.Install(harmony, Mods));
             foreach (Mod m in Mods.Where(m => m.State == ModState.Loaded)) m.Load();
             Step("BepInEx plugins", BepInExBridge.Load);
+            Step("VaultVox", StartVaultVox);
             LogFile.Info(Mods.Count(m => m.State == ModState.Loaded) + " of " + Mods.Count + " mods, " + BepInExBridge.Plugins.Count(p => p.Loaded) + " of " + BepInExBridge.Plugins.Count + " BepInEx plugins loaded");
         }
 
@@ -57,11 +59,27 @@ namespace RailLoader
 
         public static void Problem(string text) { Problems.Add(text); LogFile.Error(text); }
 
+        // The version the main menu shows (the file's own version is always 0.1.0). Not inlined: an update may rename the class.
+        private static string InstalledGame() { try { return ReadGameVersion(); } catch (Exception) { return "unknown"; } }
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static string ReadGameVersion() => dm9.d.ToString();
+
         private static void CheckGame()
         {
             List<string> moved = GameTypes.Mismatches();
             if (moved.Count > 0)
-                Problem("This is another game version than " + GameVersion + ": " + moved.Count + " game classes moved (" + string.Join(", ", moved.Take(5)) + "...). Update RailLoader; mods may fail until then.");
+                Problem("The game version is " + InstalledGame() + ", this RailLoader is made for " + GameVersion + ": " + moved.Count + " game classes moved (" + string.Join(", ", moved.Take(5)) + "...). Update RailLoader; mods may fail until then.");
+        }
+
+        // VaultVox (speech mod) also starts through underrail.exe.config, and there is only one: with ours in place we start it.
+        private static void StartVaultVox()
+        {
+            if (!File.Exists(Path.Combine(Boot.GameDir, "UnderrailVaultVox.dll"))) return;
+            const string Manager = "UnderrailVaultVox.VaultVoxDomainManager";
+            var manager = Assembly.Load("UnderrailVaultVox").CreateInstance(Manager) as AppDomainManager;
+            if (manager == null) throw new TypeLoadException("this VaultVox version has no " + Manager);
+            manager.InitializeNewDomain(AppDomain.CurrentDomain.SetupInformation);
+            LogFile.Info("Started VaultVox; its own log is UnderrailVaultVox_latest.log");
         }
 
         private static void ReadMods()
@@ -89,7 +107,7 @@ namespace RailLoader
             {
                 // A BepInEx plugin using the SDK: its handlers go, or it would fail again every frame.
                 GameEvents.RemoveHandlers(a => a == assembly);
-                LogFile.Error(where + ": " + e);
+                BepInExBridge.Fault(assembly, where, e);
             }
         }
     }

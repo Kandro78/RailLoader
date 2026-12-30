@@ -6,13 +6,13 @@ A mod loader and C# SDK for Underrail 1.3.1.2 (Steam). Start the game with Steam
 - JSON patches for items, characters and feats, no code needed
 - BepInEx 6 plugins (.NET Framework) in `BepInEx\plugins\`
 - A Mods window in the main menu and on F7: what is loaded, each mod's settings, and what went wrong
-- A mod that throws an error is switched off for the session; the game goes on
+- Errors in mods are caught and the game goes on: a RailLoader mod is switched off for the session, a BepInEx plugin is named in the Mods window
 
 ## Install
 
 Extract the archive into the Underrail folder, so that `underrail.exe.config` lies next to `underrail.exe`. To remove RailLoader, delete `underrail.exe.config` and the `RailLoader` folder. Delete both: with only the config file left, the game does not start.
 
-If a mod brings its own `underrail.exe.config`, only one of the two can be used. Mods with their own launcher (such as the .exe version of Underrail Cheat Menu) run without RailLoader; use their BepInEx version instead.
+VaultVox works together with RailLoader: keep RailLoader's `underrail.exe.config` whichever you install first, and RailLoader starts VaultVox. With any other mod that brings its own `underrail.exe.config`, only one of the two can be used. Mods with their own launcher (such as the .exe version of Underrail Cheat Menu) run without RailLoader; use their BepInEx version instead.
 
 Writing mods: see [AUTHORING.md](AUTHORING.md) and [Examples/SampleMod](Examples/SampleMod).
 

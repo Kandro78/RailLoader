@@ -13,13 +13,16 @@ public class GoodPlugin : BasePlugin
     public override void Load()
     {
         HarmonyInstance.Patch(AccessTools.Method(typeof(Wide), nameof(Wide.Half)), postfix: new HarmonyMethod(typeof(GoodPlugin), nameof(After)));
+        HarmonyInstance.Patch(AccessTools.Method(typeof(Wide), nameof(Wide.Twice)), prefix: new HarmonyMethod(typeof(GoodPlugin), nameof(Throws)), postfix: new HarmonyMethod(typeof(GoodPlugin), nameof(AfterTwice)));
         Config.Bind("General", "Value", 5, "A BepInEx setting");
         Log.LogInfo("hello from the BepInEx test plugin");
     }
     private static void After(ref double __result) { Hits++; __result += 100; }
+    private static void Throws() => throw new InvalidOperationException("thrown on purpose in a plugin hook");
+    private static void AfterTwice(ref int __result) => __result += 1000;
 }
 
-public class Wide { [MethodImpl(MethodImplOptions.NoInlining)] public double Half(int x) => x / 2.0; }
+public class Wide { [MethodImpl(MethodImplOptions.NoInlining)] public double Half(int x) => x / 2.0; [MethodImpl(MethodImplOptions.NoInlining)] public int Twice(int x) => x * 2; }
 
 [BepInPlugin("railloader.test.bad", "BepInEx Broken Plugin", "0.1.0")]
 public class BadPlugin : BasePlugin

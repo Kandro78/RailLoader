@@ -18,6 +18,15 @@ namespace RailLoader
         public sealed class Plugin { public string Id, Name, Version, File, Error; public bool Loaded; }
         public static readonly List<Plugin> Plugins = new List<Plugin>();
 
+        // Code of a plugin threw after its start.
+        public static void Fault(System.Reflection.Assembly assembly, string where, Exception e)
+        {
+            Plugin p = assembly.IsDynamic ? null : Plugins.FirstOrDefault(x => x.File.Equals(assembly.Location, StringComparison.OrdinalIgnoreCase));
+            if (p != null) p.Error = p.Error ?? where + ": " + e.Message;
+            else Loader.Problem(assembly.GetName().Name + ": " + where + ": " + e.Message);
+            LogFile.Write("ERROR", p?.Id ?? assembly.GetName().Name, where + ": " + e);
+        }
+
         public static void Load()
         {
             string dir = Path.Combine(Boot.GameDir, "BepInEx", "plugins");

@@ -4,7 +4,8 @@
 # With TestTools set in Local.props it waits for the shared game lock and runs on a hidden desktop.
 # -Steam: installs the two archives of tools\package.ps1 instead, starts the game through Steam on the visible screen and
 # checks that RailLoader and the sample mod run in underrail.exe itself, with 4 GB of memory and no errors in the log.
-param([switch]$Steam, [int]$Timeout = 300, [int]$WaitLock = 120)
+# -VaultVox <folder>: also installs an extracted VaultVox (Nexus: underrailexpedition/mods/39) and checks that both work.
+param([switch]$Steam, [string]$VaultVox, [int]$Timeout = 300, [int]$WaitLock = 120)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $props = (& dotnet msbuild "$root\src\SDK\RailLoader.SDK.csproj" -getProperty:GameDir -getProperty:TestTools | ConvertFrom-Json).Properties
@@ -23,6 +24,9 @@ function GameFiles { Get-ChildItem $g -Exclude 'data' | ForEach-Object { if ($_.
 function DataState { Get-ChildItem "$g\data" -Recurse -File | ForEach-Object { "$($_.FullName) $($_.Length) $($_.LastWriteTimeUtc.Ticks)" } }
 
 $ours = 'underrail.exe.config', 'RailLoader', 'Mods', 'BepInEx', 'UnderrailCheats.ini', 'UnderrailCheats.log'
+# As its README says for a folder that has them already: without its 0Harmony.dll, and with our underrail.exe.config
+$vox = @(); if ($VaultVox) { $vox = @(Get-ChildItem $VaultVox -File | Where-Object Name -notin '0Harmony.dll', 'underrail.exe.config'); if ($vox.Name -notcontains 'UnderrailVaultVox.dll') { throw "no VaultVox in $VaultVox" } }
+$ours += @($vox.Name) + 'UnderrailVaultVox_latest.log', 'VaultDocVox.log', 'VaultDocVox_VoiceCache.txt' | Where-Object { $_ }
 $game = $null; $ok = $false
 $build = "$root\bin"
 if ($hidden) { $build = Save-Build "$root\bin\dist", "$root\bin\test"; Enter-GameLock 'Underrail' $WaitLock -Weight Light }
@@ -66,6 +70,7 @@ try {
     Copy-Item "$build\test\Mods" $g -Recurse
     New-Item "$g\BepInEx" -ItemType Directory | Out-Null
     Copy-Item "$build\test\plugins" "$g\BepInEx" -Recurse
+    foreach ($f in $vox) { Copy-Item $f.FullName $g }
     if ($hidden) {
         Copy-Item "$build\test\HiddenBoot.dll" "$g\RailLoader"
         $config = [IO.File]::ReadAllText("$g\underrail.exe.config")
@@ -98,6 +103,18 @@ try {
     foreach ($c in $crash) { if ($files -notmatch [regex]::Escape($c.FullName)) { "CRASH LOG $($c.Name)"; Get-Content $c.FullName; Remove-Item $c.FullName } }
     $fails = @($lines -match 'SELFTEST FAIL').Count
     $ok = $done -and $fails -eq 0
+    if ($VaultVox) {
+        $voxLog = @(Get-Content "$g\UnderrailVaultVox_latest.log" -Encoding UTF8 -ErrorAction SilentlyContinue)
+        $voxLog | Set-Content "$root\bin\selftest-vaultvox.log" -Encoding UTF8
+        $checks = [ordered]@{
+            'RailLoader started VaultVox' = [bool]($lines -match 'Started VaultVox')
+            'VaultVox set its hooks' = [bool]($voxLog -match 'Patches installed')
+            'VaultVox spoke' = [bool]($voxLog -match 'Hello dispatched')
+            'no errors from VaultVox' = -not ($voxLog -match 'ERROR') -and -not ($lines -match '\[UnderrailVaultVox\]')
+        }
+        $checks.GetEnumerator() | ForEach-Object { "$(if ($_.Value) { 'PASS' } else { 'FAIL' }) $($_.Key)" }
+        if ($checks.Values -contains $false) { $ok = $false }
+    }
     if (-not $done) { "NO 'SELFTEST done' (limit $Timeout s)" }
 }
 finally {

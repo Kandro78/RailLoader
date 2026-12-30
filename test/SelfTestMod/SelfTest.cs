@@ -222,6 +222,7 @@ public class SelfTest : RailMod
         {
             var r = Box(c);
             if (r.Right > tabs.at().X + W(tabs.Size) || r.Left < tabs.at().X || c is avo && r.Bottom > close.at().Y) bad.Add("outside: " + Text(c));
+            if (c is avo && Text(c).Contains("'  ") && !rows.Any(d => d.at().X == c.at().X && d.at().Y < c.at().Y)) bad.Add("split over two columns: " + Text(c));
             foreach (euz d in rows)
                 if (rows.IndexOf(d) > rows.IndexOf(c) && Box(d).Intersects(r) && Microsoft.Xna.Framework.Rectangle.Intersect(Box(d), r).Height > 4) bad.Add("overlap: " + Text(c) + " / " + Text(d));
         }
@@ -281,14 +282,14 @@ public class SelfTest : RailMod
     {
         Check("game initialized event", () => Equal(true, initialized));
         Check("runs in underrail.exe", () => Equal("underrail", System.Diagnostics.Process.GetCurrentProcess().ProcessName));
-        Check("more than 2 GB of address space", () =>
+        Check("addresses above 2 GB", () =>
         {
             var size = new UIntPtr(16u << 20);
             var got = new List<IntPtr>();
             for (IntPtr p; (p = VirtualAlloc(IntPtr.Zero, size, 0x2000, 1)) != IntPtr.Zero;) got.Add(p); // MEM_RESERVE
             long high = got.Count(p => (uint)p.ToInt32() >= 0x80000000), mb = got.Count * 16L;
             foreach (IntPtr p in got) VirtualFree(p, UIntPtr.Zero, 0x8000);
-            Need(mb > 2048 && high > 0, "only " + mb + " MB, " + high * 16 + " MB above 2 GB");
+            Need(high > 0, "none, " + mb + " MB free below"); // how much is left depends on the mods; without the 4 GB flag there is none
             return mb + " MB free to reserve, " + high * 16 + " MB of it above the 2 GB line";
         });
         Check("one Harmony, ours", () =>
@@ -346,6 +347,19 @@ public class SelfTest : RailMod
             Type wide = T("RailLoaderTest.BepInEx", "Wide");
             double d = (double)AccessTools.Method(wide, "Half").Invoke(Activator.CreateInstance(wide), new object[] { 5 });
             return Equal(102.5, d) + ", hits " + Static(T("RailLoaderTest.BepInEx", "GoodPlugin"), "Hits");
+        });
+        Check("a BepInEx plugin's throwing hook is caught and named", () =>
+        {
+            Type wide = T("RailLoaderTest.BepInEx", "Wide");
+            Equal(1010, (int)AccessTools.Method(wide, "Twice").Invoke(Activator.CreateInstance(wide), new object[] { 5 }));
+            foreach (object p in (System.Collections.IEnumerable)Static(T("RailLoader", "RailLoader.BepInExBridge"), "Plugins"))
+                if ((string)AccessTools.Field(p.GetType(), "Id").GetValue(p) == "railloader.test.good")
+                {
+                    var error = (string)AccessTools.Field(p.GetType(), "Error").GetValue(p);
+                    Need(error != null && error.Contains("Throws") && (bool)AccessTools.Field(p.GetType(), "Loaded").GetValue(p), "error: " + error);
+                    return error;
+                }
+            throw new Exception("plugin not listed");
         });
         Check("BepInEx plugins", () =>
         {

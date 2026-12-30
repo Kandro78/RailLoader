@@ -31,7 +31,7 @@ namespace RailLoader
                 Header("BepInEx plugins");
                 foreach (BepInExBridge.Plugin p in BepInExBridge.Plugins)
                 {
-                    Value(p.Name, () => (p.Loaded ? "On" : "Not loaded") + ", version " + p.Version, !p.Loaded);
+                    Value(p.Name, () => (!p.Loaded ? "Not loaded" : p.Error == null ? "On" : "Has errors") + ", version " + p.Version, p.Error != null);
                     Tip((p.Error == null ? "" : p.Error + "\n") + p.Id + "\nFile: " + System.IO.Path.GetFileName(p.File));
                 }
             }
@@ -55,7 +55,7 @@ namespace RailLoader
             }
 
             List<string> problems = Loader.Mods.Where(m => m.State != ModState.Loaded).Select(m => m.Info.Name + ": " + m.Error)
-                .Concat(BepInExBridge.Plugins.Where(p => !p.Loaded).Select(p => p.Name + ": " + p.Error))
+                .Concat(BepInExBridge.Plugins.Where(p => p.Error != null).Select(p => p.Name + ": " + p.Error))
                 .Concat(JsonPatches.All.SelectMany(p => p.Errors.Select(e => p.Mod.Info.Name + ", " + p.File + ": " + e)))
                 .Concat(Loader.Problems).ToList();
             if (problems.Count == 0) return;
