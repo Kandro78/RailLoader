@@ -110,9 +110,9 @@ public class SelfTest : RailMod
     private void Plan()
     {
         Then(1500, Menu);
-        foreach (var size in new[] { new[] { 1280, 800 }, new[] { 1920, 1080 }, new[] { 2560, 1440 } })
+        foreach (var size in new[] { new[] { 1024, 768 }, new[] { 1280, 1024 }, new[] { 1920, 1080 }, new[] { 2560, 1440 } })
         {
-            Then(500, () => Resolution(size[0], size[1]));
+            Then(500, () => { Resolution(size[0], size[1]); UiSizeTo(AutoSize(size[0], size[1])); });
             Then(1000, () => new ep0().a()); // the game lays its main menu out only when it is built
             Then(2500, () => { MenuFits(); Shot("menu-" + size[1]); });
             Windows(size[1] + "-");
@@ -121,7 +121,7 @@ public class SelfTest : RailMod
         Then(500, () => { UiSizeTo(UiSize.Classic); });
         Then(2500, () => { });
         Windows("classic-");
-        Then(500, () => { UiSizeTo(startSize); });
+        Then(500, () => { UiSizeTo(startSize.Value); });
         Then(1500, Resume);
         Then(4000, InGame);
         Then(300, Barter);
@@ -174,6 +174,7 @@ public class SelfTest : RailMod
     {
         Click(() => MenuEntry("Mods"));
         Then(500, () => Check("click on Mods in the main menu", () => Equal(true, Mods.IsOpen)));
+        Then(300, () => ShowTab("mouse-", "Mods"));
         Then(200, () => Point(Shown<avo>("Sample Mod")));
         Then(1500, () => Shot("mouse-tooltip"));
         Then(300, () => ShowTab("mouse-", "Settings"));
@@ -214,6 +215,8 @@ public class SelfTest : RailMod
         // Every label inside the page and above Close, no two controls on top of each other.
         euz close = (euz)AccessTools.Field(core.GetType(), "closeButton").GetValue(core);
         var bad = new List<string>();
+        esj screen = bpo.GetServiceOrThrow<bef>().k0();
+        if (!new Microsoft.Xna.Framework.Rectangle(0, 0, W(screen), H(screen)).Contains(Box(tabs))) bad.Add("window " + Box(tabs) + " is larger than the screen");
         var rows = page.Controls.Where(c => c.Visible && !(c is avo a && string.IsNullOrWhiteSpace(a.Text))).ToList();
         foreach (euz c in rows)
         {
@@ -240,12 +243,15 @@ public class SelfTest : RailMod
         return Equal(w + "x" + h, W(screen.k0()) + "x" + H(screen.k0()));
     });
 
-    private UiSize startSize;
+    // What "Auto" gives at this height (efw.cs); Options offers nothing bigger than fits.
+    private static UiSize AutoSize(int width, int height) => height > 1200 ? UiSize.Huge : height <= 800 || width < 1200 ? UiSize.Small : UiSize.Large;
+
+    private UiSize? startSize;
     private void UiSizeTo(UiSize size)
     {
         cnk session = bpo.GetServiceOrThrow<cnk>();
         var settings = session.aq1().f();
-        startSize = settings.b().m();
+        startSize = startSize ?? settings.b().m();
         settings.b().b(size);
         session.arc(settings);
     }

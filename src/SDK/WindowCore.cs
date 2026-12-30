@@ -16,7 +16,15 @@ namespace RailLoader.SDK
         private readonly string font = egg.aq;
         private readonly int top = 20, bottom = 20, left = 20, spacing = 10, columnWidth = 475, labelWidth = 200, controlWidth = 265,
             labelInset = 15, labelHeight = 22, controlHeight = 25, lineOffset;
-        private readonly wj skin = wj.a();
+        private readonly wj skin = FittingSkin();
+
+        // At 1280x960 and 1280x1024 the game's automatic UI size is Large, whose window is 1400 wide.
+        private static wj FittingSkin()
+        {
+            wj own = wj.a();
+            return !own.c() && R.W(own.fu) > R.W(a2x.a()) ? wj.a(TimelapseVertigo.Common.Settings.UiSize.Small) : own;
+        }
+
         private readonly bool classic;
 
         private dpg tabs;
