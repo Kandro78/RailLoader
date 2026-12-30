@@ -2,7 +2,9 @@
 # through its checks, then puts everything back and compares hashes. Run tools\build.ps1 -Test first.
 # Needs a save of yours ("Resume Last Saved" is used), Steam running. Screenshots go to bin\shots.
 # With TestTools set in Local.props it waits for the shared game lock and runs on a hidden desktop.
-param([int]$Timeout = 300, [int]$WaitLock = 120)
+# -Steam: installs the two archives of tools\package.ps1 instead, starts the game through Steam on the visible screen and
+# checks that RailLoader and the sample mod run in underrail.exe itself, with 4 GB of memory and no errors in the log.
+param([switch]$Steam, [int]$Timeout = 300, [int]$WaitLock = 120)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $props = (& dotnet msbuild "$root\src\SDK\RailLoader.SDK.csproj" -getProperty:GameDir -getProperty:TestTools | ConvertFrom-Json).Properties
@@ -10,8 +12,9 @@ $g = $props.GameDir
 $docs = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'My Games\Underrail'
 $bak = "$root\bin\selftest-backup"
 $shots = "$root\bin\shots"
-$hidden = [bool]$props.TestTools
-if ($hidden) { . "$($props.TestTools)\selftest-common.ps1"; . "$($props.TestTools)\start-hidden-desktop.ps1" }
+$locked = [bool]$props.TestTools
+$hidden = $locked -and -not $Steam
+if ($locked) { . "$($props.TestTools)\selftest-common.ps1"; . "$($props.TestTools)\start-hidden-desktop.ps1" }
 
 function Hashes($dir) { Get-ChildItem $dir -Recurse -File | ForEach-Object { $_.FullName.Substring($dir.Length) + ' ' + (Get-FileHash $_.FullName -Algorithm SHA256).Hash } }
 function Mirror($from, $to) { robocopy $from $to /MIR /NJH /NJS /NFL /NDL /NP | Out-Null; if ($LASTEXITCODE -ge 8) { throw "copying $from to $to failed" } }
@@ -21,8 +24,9 @@ function DataState { Get-ChildItem "$g\data" -Recurse -File | ForEach-Object { "
 
 $ours = 'underrail.exe.config', 'RailLoader', 'Mods', 'BepInEx', 'UnderrailCheats.ini', 'UnderrailCheats.log'
 $game = $null; $ok = $false
+$build = "$root\bin"
 if ($hidden) { $build = Save-Build "$root\bin\dist", "$root\bin\test"; Enter-GameLock 'Underrail' $WaitLock -Weight Light }
-else { $build = "$root\bin" }
+elseif ($locked) { Enter-GameLock 'Underrail' $WaitLock -Visible }
 try {
     if (Get-Process underrail, UnderrailCheats -ErrorAction SilentlyContinue) { throw 'Close the game first.' }
     # A backup that is still there comes from a run that did not finish; it may be the only good copy of the saves.
@@ -33,6 +37,31 @@ try {
     foreach ($i in $ours) { if (Test-Path "$g\$i") { Move-Item "$g\$i" "$bak\game" } }
     $moved = $true
 
+    if ($Steam) {
+        Expand-Archive (Get-ChildItem "$root\release" -Filter 'RailLoader-*.zip' | Where-Object Name -match '^RailLoader-\d').FullName $g
+        Expand-Archive (Get-ChildItem "$root\release" -Filter 'RailLoader-Sample-*.zip').FullName "$bak\sample"
+        Copy-Item "$bak\sample\Mods" $g -Recurse
+        Start-Process 'steam://rungameid/250520'
+        $end = (Get-Date).AddSeconds(90)
+        while (-not $game -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 500; $game = Get-Process underrail -ErrorAction SilentlyContinue | Select-Object -First 1 }
+        if (-not $game) { throw 'Steam did not start the game' }
+        $log = "$g\RailLoader\RailLoader.log"
+        while (-not $game.HasExited -and (Get-Date) -lt $end -and -not ((Test-Path $log) -and (Select-String $log -Pattern 'Main menu after' -Quiet))) { Start-Sleep -Milliseconds 500 }
+        Start-Sleep 5 # a few ticks for the mods
+        Add-Type -Namespace RailLoaderTest -Name Memory -MemberDefinition '[DllImport("kernel32.dll")] public static extern IntPtr VirtualQueryEx(IntPtr process, IntPtr address, byte[] info, IntPtr size);'
+        $lines = @(Get-Content $log -Encoding UTF8); $lines
+        $checks = [ordered]@{
+            'the game is running' = -not $game.HasExited
+            'started from underrail.exe' = $game.Path -eq "$g\underrail.exe"
+            'addresses above 2 GB' = [RailLoaderTest.Memory]::VirtualQueryEx($game.Handle, [IntPtr]3GB, (New-Object byte[] 48), [IntPtr]48) -ne [IntPtr]::Zero
+            'main menu reached' = [bool]($lines -match 'Main menu after')
+            'sample mod loaded' = [bool]($lines -match 'Loaded Sample Mod')
+            'no errors or warnings in the log' = -not ($lines -match ' (ERROR|WARN) ')
+        }
+        $checks.GetEnumerator() | ForEach-Object { "$(if ($_.Value) { 'PASS' } else { 'FAIL' }) $($_.Key)" }
+        $ok = $checks.Values -notcontains $false
+        return
+    }
     Copy-Item "$build\dist\*" $g -Recurse
     Copy-Item "$build\test\Mods" $g -Recurse
     New-Item "$g\BepInEx" -ItemType Directory | Out-Null
@@ -85,6 +114,7 @@ finally {
             else { Remove-Item $bak -Recurse -Force; "Saves, config.dat, game folder and data restored: $($saves.Count) save files hash-equal, $($files.Count + $data.Count) game files unchanged" }
         }
     }
-    finally { if ($hidden) { Exit-GameLock } }
+    finally { if ($locked) { Exit-GameLock } }
+    if ($Steam) { if ($ok) { 'RESULT: all checks passed' } else { 'RESULT: FAILED'; exit 1 } }
 }
 if ($ok) { 'RESULT: all checks passed' } else { 'RESULT: FAILED'; exit 1 }

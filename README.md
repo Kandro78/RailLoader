@@ -43,7 +43,7 @@ You need Windows, Underrail 1.3.1.2 (it brings the XNA Framework 4.0 the build r
 `tools\build.ps1 -Test` also builds the test mods. After that:
 
 - `tools\boottest.ps1` starts the loader without the game (a few seconds).
-- `tools\selftest.ps1` plays through the checks in the real game. It uses your last save, backs up your saves and settings first, and restores and compares them afterwards.
+- `tools\selftest.ps1` plays through the checks in the real game. It uses your last save, backs up your saves and settings first, and restores and compares them afterwards. With `-Steam` it starts the packaged archives through Steam and checks the start only.
 - `tools\package.ps1` builds the release archives into `release\` and checks what is in them.
 
 ## License
