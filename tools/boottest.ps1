@@ -20,4 +20,9 @@ if (-not $p.WaitForExit(40000)) { $p.Kill(); 'TIMEOUT' }
 "exit code $($p.ExitCode)"
 Get-Content "$t\out.txt", "$t\err.txt"
 Get-Content "$t\RailLoader\RailLoader.log"
-if ($p.ExitCode) { exit 1 }
+$log = Get-Content "$t\RailLoader\RailLoader.log" -Raw
+foreach ($want in '[test.needsbroken] Not loaded: needs the mod "ThrowInLoad"', '[zz.samedll] Disabled for this session. starting: the assembly name "ThrowInHook" is already used',
+    '[test.needsmissing] Not loaded', '[BrokenJson] Not loaded', '[sample.mod] Loaded', '[test.adependent] Loaded') {
+    if (-not $log.Contains($want)) { "MISSING IN LOG: $want"; $bad = $true }
+}
+if ($p.ExitCode -or $bad) { 'BOOT TEST FAILED'; exit 1 } else { 'BOOT TEST PASSED' }

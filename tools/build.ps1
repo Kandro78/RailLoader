@@ -29,6 +29,7 @@ if ($Test) {
         Build "$root\test\ThrowingMod\ThrowingMod.csproj" "$root\bin\obj\$where" "-p:Where=$where"
         Copy-Item "$root\bin\obj\$where\$where.dll" "$mods\$where"
     }
+    Copy-Item "$mods\ThrowInHook\ThrowInHook.dll" "$mods\zz.samedll"
     Build "$root\test\SelfTestMod\SelfTestMod.csproj" "$root\bin\obj\selftest"
     Copy-Item "$root\bin\obj\selftest\RailLoaderSelfTest.dll" "$mods\RailLoaderSelfTest"
     Copy-Item "$root\Examples\SampleMod" $mods -Recurse

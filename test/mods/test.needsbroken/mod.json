@@ -1,0 +1,1 @@
+{ "id": "test.needsbroken", "name": "Needs a broken mod", "dependencies": { "ThrowInLoad": "0.1" } }

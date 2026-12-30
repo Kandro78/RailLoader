@@ -21,7 +21,7 @@ function DataState { Get-ChildItem "$g\data" -Recurse -File | ForEach-Object { "
 
 $ours = 'underrail.exe.config', 'RailLoader', 'Mods', 'BepInEx', 'UnderrailCheats.ini', 'UnderrailCheats.log'
 $game = $null; $ok = $false
-if ($hidden) { $build = Save-Build "$root\bin\dist", "$root\bin\test"; Enter-GameLock 'Underrail' $WaitLock }
+if ($hidden) { $build = Save-Build "$root\bin\dist", "$root\bin\test"; Enter-GameLock 'Underrail' $WaitLock -Weight Light }
 else { $build = "$root\bin" }
 try {
     if (Get-Process underrail, UnderrailCheats -ErrorAction SilentlyContinue) { throw 'Close the game first.' }

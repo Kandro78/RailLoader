@@ -10,7 +10,7 @@ A mod loader and C# SDK for Underrail 1.3.1.2 (Steam). Start the game with Steam
 
 ## Install
 
-Extract the archive into the Underrail folder, so that `underrail.exe.config` lies next to `underrail.exe`. To remove RailLoader, delete `underrail.exe.config` and the `RailLoader` folder.
+Extract the archive into the Underrail folder, so that `underrail.exe.config` lies next to `underrail.exe`. To remove RailLoader, delete `underrail.exe.config` and the `RailLoader` folder. Delete both: with only the config file left, the game does not start.
 
 If a mod brings its own `underrail.exe.config`, only one of the two can be used. Mods with their own launcher (such as the .exe version of Underrail Cheat Menu) run without RailLoader; use their BepInEx version instead.
 

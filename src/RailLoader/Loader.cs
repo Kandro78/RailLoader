@@ -79,9 +79,14 @@ namespace RailLoader
         // Mod code threw: find the mod by its assembly and disable it.
         private static void OnFault(Assembly assembly, string where, Exception e)
         {
-            Mod mod = Mods.FirstOrDefault(m => m.Assemblies.Contains(assembly));
+            Mod mod = Mods.FirstOrDefault(m => m.Owns(assembly));
             if (mod != null) mod.Disable(where + ": " + e.Message, e);
-            else LogFile.Error(where + ": " + e);
+            else
+            {
+                // A BepInEx plugin using the SDK: its handlers go, or it would fail again every frame.
+                GameEvents.RemoveHandlers(a => a == assembly);
+                LogFile.Error(where + ": " + e);
+            }
         }
     }
 }

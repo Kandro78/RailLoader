@@ -14,12 +14,14 @@ namespace RailLoader
     {
         public ModInfo Info;
         public string[] AssemblyFiles = new string[0];
-        public readonly List<Assembly> Assemblies = new List<Assembly>();
         public readonly List<RailMod> Instances = new List<RailMod>();
         public ModConfig Config;
         public Hooks Hooks;
         public ModState State = ModState.Loaded;
         public string Error;
+
+        // Also true for further DLLs the mod's own one uses: they lie in the same folder.
+        public bool Owns(Assembly a) => !a.IsDynamic && a.Location.StartsWith(Info.Folder + "\\", StringComparison.OrdinalIgnoreCase);
 
         public static Mod Read(string folder)
         {
@@ -96,6 +98,8 @@ namespace RailLoader
         // Every other mod's dependencies stay as they are: only this mod's code stops running.
         public void Load()
         {
+            Mod broken = Loader.Mods.FirstOrDefault(m => m.State != ModState.Loaded && Info.Dependencies.ContainsKey(m.Info.Id));
+            if (broken != null) { Fail("needs the mod \"" + broken.Info.Id + "\", which did not load"); return; }
             Config = new ModConfig(Path.Combine(Info.Folder, "config.json"), Info.Id);
             Hooks = new Hooks(Info.Id);
             try
@@ -103,7 +107,8 @@ namespace RailLoader
                 foreach (string file in AssemblyFiles)
                 {
                     Assembly a = Assembly.LoadFrom(file);
-                    Assemblies.Add(a);
+                    // .NET hands out the DLL it already has when another one has the same assembly name.
+                    if (!Owns(a)) throw new Exception("the assembly name \"" + a.GetName().Name + "\" is already used by " + a.Location);
                     Type[] types;
                     try { types = a.GetTypes(); }
                     catch (ReflectionTypeLoadException e) { throw new Exception(e.LoaderExceptions.FirstOrDefault()?.Message ?? e.Message, e); }
@@ -140,7 +145,7 @@ namespace RailLoader
             State = ModState.Disabled;
             Error = reason;
             LogFile.Write("ERROR", Info.Id, "Disabled for this session. " + reason + (e == null ? "" : Environment.NewLine + e));
-            foreach (Assembly a in Assemblies) GameEvents.RemoveHandlers(a);
+            GameEvents.RemoveHandlers(Owns);
             Loader.NextTick.Enqueue(() => Hooks.Harmony.UnpatchSelf());
         }
     }
