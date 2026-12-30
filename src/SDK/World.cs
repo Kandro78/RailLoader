@@ -70,7 +70,7 @@ namespace RailLoader.SDK
         /// <summary>Names of all commands.</summary>
         public static IReadOnlyList<string> Commands { get { bdg.c(); return bdg.e().SelectMany(c => c.Commands).ToList(); } }
 
-        /// <summary>Runs a console command, e.g. "godmode". Throws if the first word is no command.</summary>
+        /// <summary>Runs a console command, e.g. "godmode true". Throws if the first word is no command.</summary>
         public static void Run(string command)
         {
             bdg.c(); // builds the command list on first use

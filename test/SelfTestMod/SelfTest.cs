@@ -26,6 +26,11 @@ public class SelfTest : RailMod
         Hooks.Before(AccessTools.Method(typeof(tb), "k6"), Hooks.Method(typeof(SelfTest), nameof(NoFullscreen)));
         Hooks.After(AccessTools.Method(typeof(tb), "Initialize"), Hooks.Method(typeof(SelfTest), nameof(AlwaysActive)));
 
+        if (!string.IsNullOrEmpty(shots))
+        {
+            Hooks.After(AccessTools.GetDeclaredConstructors(typeof(tb)).First(c => !c.IsStatic), Hooks.Method(typeof(SelfTest), nameof(HiDef)));
+            Hooks.After(AccessTools.Method(typeof(tb), "Draw"), Hooks.Method(typeof(SelfTest), nameof(AfterDraw)));
+        }
         GameEvents.OnGameInitialized += () => { initialized = true; Plan(); };
         GameEvents.OnSaveLoaded += e => { saveLoads++; Log.Info("save loaded: " + (e.SaveName ?? "new game")); };
         GameEvents.OnAreaLoaded += e => { areaLoads++; Log.Info("area loaded: " + e.LocaleId); };
@@ -115,11 +120,14 @@ public class SelfTest : RailMod
         Then(1500, Resume);
         Then(4000, InGame);
         Then(300, Barter);
-        Then(1500, () => { Shot("barter"); bpo.GetService<ps>()?.ang(A_0: true); });
+        Then(1500, () => Shot("barter"));
+        Then(200, () => { bpo.GetService<ps>()?.ang(A_0: true); });
         Then(500, OpenMods);
-        Then(1200, () => { Shot("ingame-mods"); CloseMods(); });
+        Then(1200, () => Shot("ingame-mods"));
+        Then(200, CloseMods);
         Then(500, CheatMenuOpens);
-        Then(1200, () => { Shot("ingame-cheatmenu"); AccessTools.Method(T("UnderrailCheats.BepInEx", "UnderrailCheats.CheatWindow"), "Toggle").Invoke(null, null); });
+        Then(1200, () => Shot("ingame-cheatmenu"));
+        Then(200, () => { AccessTools.Method(T("UnderrailCheats.BepInEx", "UnderrailCheats.CheatWindow"), "Toggle").Invoke(null, null); });
         Then(500, Save);
         Then(1500, LoadSaved);
         Then(4000, AfterReload);
@@ -191,9 +199,21 @@ public class SelfTest : RailMod
 
     private void Shot(string name)
     {
-        if (string.IsNullOrEmpty(shots)) return;
-        using (var picture = bpo.GetServiceOrThrow<bef>().lb())
-        using (var f = File.Create(Path.Combine(shots, name + ".png"))) picture.SaveAsPng(f, picture.Width, picture.Height);
+        if (!string.IsNullOrEmpty(shots)) shot = Path.Combine(shots, name + ".png");
+    }
+
+    // The game runs in XNA's Reach profile, which can't read the screen back; taken at the end of Draw, before it is shown.
+    private static string shot;
+    private static void HiDef(tb __instance) =>
+        ((Microsoft.Xna.Framework.GraphicsDeviceManager)AccessTools.GetDeclaredFields(typeof(tb)).First(f => f.FieldType == typeof(Microsoft.Xna.Framework.GraphicsDeviceManager)).GetValue(__instance))
+            .GraphicsProfile = Microsoft.Xna.Framework.Graphics.GraphicsProfile.HiDef;
+    private static void AfterDraw(tb __instance)
+    {
+        if (shot == null) return;
+        string file = shot;
+        shot = null;
+        using (var picture = __instance.lb())
+        using (var f = File.Create(file)) picture.SaveAsPng(f, picture.Width, picture.Height);
     }
 
     // ---- main menu ----
@@ -297,10 +317,10 @@ public class SelfTest : RailMod
         });
         Check("JSON patch on a feat", () =>
         {
-            ai8 feat = ck.a("Evasive Maneuvers");
+            ai8 feat = ck.b().First(f => f.Name == "Evasive Maneuvers");
             string req = string.Join(", ", feat.j0().Select(r => r.ToString()));
             Need(!feat.Purchasable, "still purchasable");
-            Need(ck.a("Sprint")?.Purchasable != false, "another feat changed as well");
+            Need(ck.b().First(f => f.Name == "Sprint").Purchasable, "another feat changed as well");
             Need(req.Contains("3") && !req.Contains("6") && !req.Contains("50"), req);
             return req;
         });
@@ -314,12 +334,12 @@ public class SelfTest : RailMod
         Check("hook problems are explained", () =>
         {
             Need(Hooks.Problem(null) != null && Hooks.Problem(AccessTools.Method(typeof(ce8), "c7")).Contains("abstract"), "no message");
-            Equal(null, Hooks.Problem(AccessTools.Method(typeof(coh), "get_Weight")));
+            Equal(null, Hooks.Problem(AccessTools.PropertyGetter(typeof(coh), "Weight")));
             return "ok";
         });
         Check("hook on the game's double methods", () =>
         {
-            MethodInfo weight = AccessTools.Method(typeof(coh), "get_Weight"), bag = AccessTools.Method(typeof(bk3), "a4");
+            MethodInfo weight = AccessTools.PropertyGetter(typeof(coh), "Weight");
             Item coin = Item.Create("components\\scraps\\metalscraps", 4);
             double plain = coin.Weight;
             Hooks.After(weight, Hooks.Method(typeof(SelfTest), nameof(Heavier)));
@@ -358,7 +378,7 @@ public class SelfTest : RailMod
         Check("points and experience", () => { int s = p.SkillPoints, x = p.Experience; p.SkillPoints = s + 3; Equal(s + 3, p.SkillPoints); p.SkillPoints = s; p.GiveExperience(0); return "skill points " + s + ", xp " + x; });
         Check("feats", () =>
         {
-            string feat = Feats.Names.First(f => !p.HasFeat(f) && ck.a(f)?.Purchasable == true && ck.a(f).Enabled);
+            string feat = Feats.Names.First(f => !p.HasFeat(f) && ck.b().Any(x => x.Name == f && x.Purchasable && x.Enabled));
             Need(p.AddFeat(feat) && p.HasFeat(feat), "not added"); Need(p.RemoveFeat(feat) && !p.HasFeat(feat), "not removed");
             return feat + ", " + Feats.Names.Count + " feats";
         });
@@ -385,7 +405,7 @@ public class SelfTest : RailMod
         {
             Need(DevConsole.Commands.Contains("godmode"), string.Join(",", DevConsole.Commands.Take(20)));
             bool god = (((efk)p.Raw).AttributesBase & d8o.v) != 0;
-            DevConsole.Run("godmode"); Need(god != ((((efk)p.Raw).AttributesBase & d8o.v) != 0), "no effect"); DevConsole.Run("godmode");
+            DevConsole.Run("godmode " + !god); Need(god != ((((efk)p.Raw).AttributesBase & d8o.v) != 0), "no effect"); DevConsole.Run("godmode " + god);
             return DevConsole.Commands.Count + " commands";
         });
         Check("hit chance event and sample hook", () =>

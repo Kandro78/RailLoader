@@ -16,6 +16,9 @@ internal static class Host
         if (plugin == null) { Console.WriteLine("test plugin not loaded"); return 1; }
         Type wide = plugin.GetType("Wide");
         Console.WriteLine("hooked double method: " + wide.GetMethod("Half").Invoke(Activator.CreateInstance(wide), new object[] { 5 }) + " (102.5 expected)");
+        // Must neither throw nor stop the caller.
+        Assembly throwing = AppDomain.CurrentDomain.GetAssemblies().First(a => a.GetName().Name == "ThrowInHook");
+        throwing.GetType("ThrowingMod").GetMethod("Target").Invoke(null, new object[] { 1 });
         return ReturnTypes.Test() ? 0 : 1;
     }
 }

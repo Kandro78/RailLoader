@@ -147,7 +147,9 @@ namespace RailLoader
                 if (featFlags.TryGetValue(v.Key, out string property))
                 {
                     if (!(v.Value is bool)) { p.Errors.Add("\"" + v.Key + "\" needs true or false"); continue; }
-                    PatchOnce(harmony, AccessTools.DeclaredPropertyGetter(Declaring(feat.GetType(), t => AccessTools.DeclaredPropertyGetter(t, property) != null), property), nameof(FeatFlag));
+                    MethodInfo getter = AccessTools.DeclaredPropertyGetter(Declaring(feat.GetType(), t => AccessTools.DeclaredPropertyGetter(t, property) != null), property);
+                    getters[getter] = property;
+                    PatchOnce(harmony, getter, nameof(FeatFlag));
                 }
                 else if (v.Key.Equals("requirements", StringComparison.OrdinalIgnoreCase))
                 {
@@ -170,10 +172,13 @@ namespace RailLoader
             if (patched.Add(target)) harmony.Patch(target, postfix: new HarmonyMethod(typeof(JsonPatches), postfix));
         }
 
+        // The getters' own names are obfuscated.
+        private static readonly Dictionary<MethodBase, string> getters = new Dictionary<MethodBase, string>();
+
         private static void FeatFlag(ai8 __instance, MethodBase __originalMethod, ref bool __result)
         {
             if (!feats.TryGetValue(__instance.GetType(), out List<Patch> list)) return;
-            string property = __originalMethod.Name.Substring("get_".Length);
+            string property = getters[__originalMethod];
             foreach (Patch p in list)
                 foreach (var v in p.Values)
                     if (featFlags.TryGetValue(v.Key, out string x) && x == property) __result = (bool)v.Value;

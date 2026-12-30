@@ -22,10 +22,9 @@ namespace RailLoader
             Hooks.WideReturnsFixed = ReferenceEquals(DetourHelper.Runtime.GetDetourTarget(from, to), to);
             if (!Hooks.WideReturnsFixed) LogFile.Error("The fix for hooks on double/long methods is not active; such hooks are refused");
 
-            // 2. Hooks of RailLoader mods always run in Harmony's own try/catch, and what it catches comes to us with the
-            // hook's name, so the right mod gets disabled.
-            foreach (string add in new[] { "AddPrefixes", "AddPostfixes", "AddFinalizers" })
-                harmony.Patch(AccessTools.Method(typeof(PatchInfo), add), prefix: new HarmonyMethod(typeof(HarmonyFixes), nameof(WrapModHooks)));
+            // 2. Hooks of RailLoader and its mods always run in Harmony's own try/catch, and what it catches comes to us with
+            // the hook's name, so the right mod gets disabled. Add, not AddPostfixes and so on: .NET inlines those.
+            harmony.Patch(AccessTools.Method(typeof(PatchInfo), "Add"), prefix: new HarmonyMethod(typeof(HarmonyFixes), nameof(WrapHooks)));
             harmony.Patch(AccessTools.Method(typeof(HarmonyManipulator), "LogPatchException"), prefix: new HarmonyMethod(typeof(HarmonyFixes), nameof(HookThrew)));
         }
 
@@ -40,10 +39,11 @@ namespace RailLoader
         }
 
         private static readonly Dictionary<string, Assembly> hooks = new Dictionary<string, Assembly>();
+        private static readonly HashSet<string> failed = new HashSet<string>();
 
-        private static void WrapModHooks(string __0, HarmonyMethod[] __1)
+        private static void WrapHooks(string __0, HarmonyMethod[] __1)
         {
-            if (!__0.StartsWith(Hooks.OwnerPrefix)) return;
+            if (!__0.StartsWith("railloader")) return;
             foreach (HarmonyMethod m in __1)
                 if (m?.method != null)
                 {
@@ -56,7 +56,11 @@ namespace RailLoader
         {
             Assembly mod;
             lock (hooks) if (!hooks.TryGetValue(__1, out mod)) return true;
-            Guard.Fault(mod, "Hook " + __1, __0 as Exception ?? new Exception(Convert.ToString(__0)));
+            if (mod == typeof(HarmonyFixes).Assembly || mod == typeof(Hooks).Assembly)
+            {
+                lock (hooks) if (failed.Add(__1)) LogFile.Error("RailLoader's own hook " + __1 + ": " + __0);
+            }
+            else Guard.Fault(mod, "Hook " + __1, __0 as Exception ?? new Exception(Convert.ToString(__0)));
             return false;
         }
     }
