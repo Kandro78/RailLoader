@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using HarmonyLib;
-using Microsoft.Xna.Framework;
 
 namespace RailLoader.SDK
 {
@@ -50,8 +49,5 @@ namespace RailLoader.SDK
             }
             return f.GetValue(obj) as T;
         }
-
-        // Frequently used skin values.
-        public static Color Color(string adiField) => Static<Color>(typeof(adi), adiField);
     }
 }

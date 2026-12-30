@@ -5,6 +5,7 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using HarmonyLib;
+using Microsoft.Xna.Framework.Input;
 using RailLoader.SDK;
 using TimelapseVertigo.Common.Settings;
 
@@ -25,6 +26,8 @@ public class SelfTest : RailMod
     {
         Hooks.Before(AccessTools.Method(typeof(tb), "k6"), Hooks.Method(typeof(SelfTest), nameof(NoFullscreen)));
         Hooks.After(AccessTools.Method(typeof(tb), "Initialize"), Hooks.Method(typeof(SelfTest), nameof(AlwaysActive)));
+
+        Hooks.After(AccessTools.Method(typeof(Mouse), "GetState"), Hooks.Method(typeof(SelfTest), nameof(TestMouse)));
 
         if (!string.IsNullOrEmpty(shots))
         {
@@ -107,12 +110,14 @@ public class SelfTest : RailMod
     private void Plan()
     {
         Then(1500, Menu);
-        foreach (var size in new[] { new[] { 1920, 1080 }, new[] { 2560, 1440 } })
+        foreach (var size in new[] { new[] { 1280, 800 }, new[] { 1920, 1080 }, new[] { 2560, 1440 } })
         {
             Then(500, () => Resolution(size[0], size[1]));
-            Then(2500, () => Shot("menu-" + size[1]));
+            Then(1000, () => new ep0().a()); // the game lays its main menu out only when it is built
+            Then(2500, () => { MenuFits(); Shot("menu-" + size[1]); });
             Windows(size[1] + "-");
         }
+        ByMouse();
         Then(500, () => { UiSizeTo(UiSize.Classic); });
         Then(2500, () => { });
         Windows("classic-");
@@ -132,6 +137,54 @@ public class SelfTest : RailMod
         Then(1500, LoadSaved);
         Then(4000, AfterReload);
         Then(200, () => Log.Info("SELFTEST done " + passed + "/" + (passed + failed)));
+    }
+
+    // ---- the player's way: mouse only ----
+
+    private static MouseState mouse;
+    private static void TestMouse(ref MouseState __result) => __result = mouse;
+    private static void Point(euz at, bool down = false) => mouse = new MouseState(at.at().X + W(at.Size) / 2, at.at().Y + H(at.Size) / 2, 0,
+        down ? ButtonState.Pressed : ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released);
+
+    private void Click(Func<euz> target)
+    {
+        Then(200, () => Point(target()));
+        Then(200, () => Point(target(), true));
+        Then(150, () => mouse = new MouseState(mouse.X, mouse.Y, 0, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released));
+    }
+
+    private static IEnumerable<euz> All(euz root) => root.Controls.SelectMany(c => new[] { c }.Concat(All(c)));
+    private static euz MenuEntry(string text) => All(bpo.GetServiceOrThrow<bcm>().aau()).OfType<zt>().First(z => z.Text == text);
+    private static euz Core => (euz)AccessTools.Field(typeof(ModWindow), "core").GetValue(Mods);
+    private static T Shown<T>(string text) where T : euz => All(Core).OfType<T>().First(c => c.Text != null && c.Text.StartsWith(text) && ShownNow(c));
+    private static bool ShownNow(euz c) { for (; c != null; c = c.Parent) if (!c.Visible) return false; return true; }
+    private static aw9 KeyList => All(Core).OfType<aw9>().First(ShownNow);
+
+    private void MenuFits() => Check("main menu fits the screen", () =>
+    {
+        euz mods = MenuEntry("Mods"), panel = mods.Parent;
+        var entries = panel.Controls.OfType<zt>().OrderBy(z => z.at().Y).ToList();
+        Need(entries[entries.Count - 2] == mods, "Mods is not above Exit");
+        Need(panel.at().Y >= 0 && Box(panel).Bottom <= H(bpo.GetServiceOrThrow<bef>().k0()), "panel " + Box(panel));
+        for (int i = 1; i < entries.Count; i++) Need(!Box(entries[i]).Intersects(Box(entries[i - 1])), "overlap at " + entries[i].Text);
+        return entries.Count + " entries, panel " + Box(panel);
+    });
+
+    private void ByMouse()
+    {
+        Click(() => MenuEntry("Mods"));
+        Then(500, () => Check("click on Mods in the main menu", () => Equal(true, Mods.IsOpen)));
+        Then(200, () => Point(Shown<avo>("Sample Mod")));
+        Then(1500, () => Shot("mouse-tooltip"));
+        Then(300, () => ShowTab("mouse-", "Settings"));
+        Click(() => KeyList);
+        Then(800, () => { Check("drop-down opens", () => { Equal(9, KeyList.Controls.OfType<zt>().Count(), "entries: "); return "9 entries"; }); Shot("mouse-dropdown"); });
+        Click(() => KeyList.Controls.OfType<zt>().First(z => z.Text == "F10"));
+        Then(500, () => Check("drop-down sets the hotkey", () => Equal("F10", ((Setting<string>)Static(T("RailLoader", "RailLoader.Loader"), "Hotkey")).Value)));
+        Click(() => Shown<dak>("Defaults"));
+        Then(500, () => Check("Defaults sets it back", () => Equal("F7", ((Setting<string>)Static(T("RailLoader", "RailLoader.Loader"), "Hotkey")).Value)));
+        Click(() => Shown<dak>("Close"));
+        Then(500, () => { Check("click on Close", () => Equal(false, Mods.IsOpen)); mouse = new MouseState(); });
     }
 
     // ---- the Mods window, tab by tab ----

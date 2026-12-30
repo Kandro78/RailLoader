@@ -105,7 +105,7 @@ namespace RailLoader.SDK
             aox(closeButton);
 
             avo footer = Label(closeButton.Location.X - tabs.Location.X - left - 30);
-            footer.Color = R.Color("b");
+            footer.Color = adi.a;
             footer.Location = new Point(tabs.Location.X + left + 10, closeButton.Location.Y + (R.H(closeButton.Size) - R.H(footer.Size)) / 2);
             footer.Text = Fit(font, windowTitle, R.W(footer.Size));
             aox(footer);
@@ -320,7 +320,7 @@ namespace RailLoader.SDK
             Line(text, adi.c, spacing); // the game's highlight orange
         }
 
-        public void Note(string text) { Room(labelHeight); Line(text, R.Color("b"), spacing / 2); }
+        public void Note(string text) { Room(labelHeight); Line(text, adi.a, spacing / 2); }
 
         public void Paragraph(string text)
         {

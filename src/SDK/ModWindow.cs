@@ -52,7 +52,7 @@ namespace RailLoader.SDK
         protected void Tab(string title) => core.Tab(title);
         protected void NextColumn() => core.NextColumn();
         protected void Header(string text) => core.Header(text);
-        /// <summary>A dimmer line of explanation.</summary>
+        /// <summary>A line of explanation.</summary>
         protected void Note(string text) => core.Note(text);
         /// <summary>Text over as many lines as it needs.</summary>
         protected void Paragraph(string text) => core.Paragraph(text);

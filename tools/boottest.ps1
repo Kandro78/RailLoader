@@ -14,6 +14,8 @@ Copy-Item "$g\underrail.exe" "$t\underrail.dll"
 Copy-Item "$g\*.dll" $t   # also an older 0Harmony.dll of another mod, if there is one: it must not be picked up
 & C:\Windows\Microsoft.NET\Framework\v4.0.30319\csc.exe -nologo -platform:x86 "-out:$t\host.exe" "-r:$t\RailLoader\lib\0Harmony.dll" "$root\test\BootHost\Host.cs" "$root\test\BootHost\ReturnTypes.cs"
 Move-Item "$t\host.exe" "$t\underrail.exe"   # renamed afterwards: the assembly itself must not be called "underrail"
+# Players get the DLLs from a browser download, and Windows marks those.
+Get-ChildItem "$t\RailLoader", "$t\Mods", "$t\BepInEx" -Recurse -Filter *.dll | ForEach-Object { Set-Content -LiteralPath $_.FullName -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3" }
 $p = Start-Process "$t\underrail.exe" -WorkingDirectory $t -NoNewWindow -PassThru -RedirectStandardOutput "$t\out.txt" -RedirectStandardError "$t\err.txt"
 $null = $p.Handle
 if (-not $p.WaitForExit(40000)) { $p.Kill(); 'TIMEOUT' }
