@@ -31,10 +31,15 @@ foreach ($f in Get-ChildItem $stage -Recurse -File) {
         if ($f.Extension -eq '.dll' -and $text -match 'SELFTEST') { throw "$name contains test code" }
     }
 }
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 New-Item "$root\release" -ItemType Directory -Force | Out-Null
 foreach ($z in @('main', "RailLoader-$version.zip"), @('sdk', "RailLoader-Sample-$version.zip")) {
     $zip = "$root\release\$($z[1])"
     if (Test-Path $zip) { Remove-Item $zip }
-    Compress-Archive "$stage\$($z[0])\*" $zip
+    # Not Compress-Archive: in Windows PowerShell it writes backslashes, which other systems (Steam Deck) take as part of the name.
+    $from = "$stage\$($z[0])"
+    $archive = [IO.Compression.ZipFile]::Open($zip, 'Create')
+    try { foreach ($f in Get-ChildItem $from -Recurse -File) { [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $f.FullName, $f.FullName.Substring($from.Length + 1).Replace('\', '/')) } }
+    finally { $archive.Dispose() }
     "$zip  $([int]((Get-Item $zip).Length / 1KB)) KB"
 }
