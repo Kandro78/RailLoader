@@ -10,7 +10,7 @@ namespace RailLoader
     // The way in. .NET creates this AppDomainManager in underrail.exe's own process before the game's Main runs.
     // This class may only use mscorlib/System types: nothing in lib\ can be resolved before Isolate() has run, and
     // binding the game's assembly inside InitializeNewDomain makes the start fail (FileLoadException E_UNEXPECTED).
-    public sealed class Boot : AppDomainManager
+    public class Boot : AppDomainManager
     {
         internal static string GameDir, Home, Lib;
         private static bool started;

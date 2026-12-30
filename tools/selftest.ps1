@@ -37,6 +37,11 @@ try {
     Copy-Item "$build\test\Mods" $g -Recurse
     New-Item "$g\BepInEx" -ItemType Directory | Out-Null
     Copy-Item "$build\test\plugins" "$g\BepInEx" -Recurse
+    if ($hidden) {
+        Copy-Item "$build\test\HiddenBoot.dll" "$g\RailLoader"
+        $config = [IO.File]::ReadAllText("$g\underrail.exe.config")
+        [IO.File]::WriteAllText("$g\underrail.exe.config", $config.Replace('"RailLoader, Version', '"HiddenBoot, Version').Replace('"RailLoader.Boot"', '"HiddenBoot"'))
+    }
     if (Test-Path $shots) { Remove-Item $shots -Recurse -Force }
     New-Item $shots -ItemType Directory | Out-Null
     $env:RAILLOADER_SHOTS = $shots
@@ -52,6 +57,10 @@ try {
         if ($hidden) { foreach ($l in $lines[$seen..$lines.Count]) { if ($l -match 'SELFTEST PASS (resolution|save|player)') { Add-Mark $Matches[1] } } }
         $seen = $lines.Count
         $done = [bool]($lines -match 'SELFTEST done')
+        if ($lines -match 'SELFTEST FAIL stuck') {
+            if ($hidden) { foreach ($w in Get-HiddenWindows $game) { "window [$($w.ClassName)] '$($w.Title)': " + (@(Get-HiddenWindowChildren $w.Handle | ForEach-Object Title) -join ' | ') } }
+            break
+        }
         if (-not (Get-Process underrail -ErrorAction SilentlyContinue)) { 'The game is no longer running'; break }
     }
     if (Test-Path $log) { Copy-Item $log "$root\bin\selftest.log" -Force; $lines = @(Get-Content $log -Encoding UTF8); $lines }
@@ -60,7 +69,7 @@ try {
     foreach ($c in $crash) { if ($files -notmatch [regex]::Escape($c.FullName)) { "CRASH LOG $($c.Name)"; Get-Content $c.FullName; Remove-Item $c.FullName } }
     $fails = @($lines -match 'SELFTEST FAIL').Count
     $ok = $done -and $fails -eq 0
-    if (-not $done) { "NO 'SELFTEST done' within $Timeout s" }
+    if (-not $done) { "NO 'SELFTEST done' (limit $Timeout s)" }
 }
 finally {
     try {

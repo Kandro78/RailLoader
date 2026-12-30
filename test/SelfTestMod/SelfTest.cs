@@ -12,7 +12,6 @@ using TimelapseVertigo.Common.Settings;
 // saves backed up; never shipped. It changes the loaded game, so nothing here may run on a player's setup.
 public class SelfTest : RailMod
 {
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr LoadLibrary(string path);
     [DllImport("kernel32.dll")] private static extern IntPtr VirtualAlloc(IntPtr at, UIntPtr size, uint type, uint protect);
     [DllImport("kernel32.dll")] private static extern bool VirtualFree(IntPtr at, UIntPtr size, uint type);
 
@@ -24,9 +23,6 @@ public class SelfTest : RailMod
 
     public override void Load()
     {
-        // XNA skips the game folder's d3d9.dll (DXVK, needed on the hidden desktop) unless it is loaded already.
-        string dxvk = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "d3d9.dll");
-        if (File.Exists(dxvk)) LoadLibrary(dxvk);
         Hooks.Before(AccessTools.Method(typeof(tb), "k6"), Hooks.Method(typeof(SelfTest), nameof(NoFullscreen)));
         Hooks.After(AccessTools.Method(typeof(tb), "Initialize"), Hooks.Method(typeof(SelfTest), nameof(AlwaysActive)));
 
@@ -37,7 +33,24 @@ public class SelfTest : RailMod
         GameEvents.OnHitCalculation += e => { hits++; if (forceMiss) e.Chance = 0; };
         GameEvents.OnBarterValidate += e => { barters++; if (refuseBarter) e.Allowed = false; };
         GameEvents.OnTick += Tick;
+        Watch(System.Threading.Thread.CurrentThread);
     }
+
+    // No frame for a minute: log where the game's thread stands.
+    private volatile int ticks;
+    private void Watch(System.Threading.Thread game) => new System.Threading.Thread(() =>
+    {
+        for (int last = -1; ;)
+        {
+            System.Threading.Thread.Sleep(60000);
+            if (ticks != last) { last = ticks; continue; }
+            string stack = "none";
+            game.Suspend();
+            try { stack = new System.Diagnostics.StackTrace(game, false).ToString(); } catch (Exception e) { stack = e.Message; } finally { game.Resume(); }
+            Log.Info("SELFTEST FAIL stuck: " + game.GetApartmentState() + ", " + ticks + " frames, main thread at\n" + stack);
+            return;
+        }
+    }) { IsBackground = true }.Start();
 
     private static void NoFullscreen(ref Ouroboros.Common.OuroborosDisplayMode __0)
     {
@@ -52,6 +65,7 @@ public class SelfTest : RailMod
     private Func<bool> until;
     private void Tick(double ms)
     {
+        ticks++;
         if (steps.Count == 0) return;
         wait += ms;
         if (until != null)

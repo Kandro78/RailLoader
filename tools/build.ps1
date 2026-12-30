@@ -35,6 +35,8 @@ if ($Test) {
     Copy-Item "$root\Examples\SampleMod" $mods -Recurse
     Remove-Item "$mods\SampleMod\src" -Recurse
     Copy-Item "$root\bin\sample\SampleMod.dll" "$mods\SampleMod"
+    Build "$root\test\HiddenBoot\HiddenBoot.csproj" "$root\bin\obj\hiddenboot"
+    Copy-Item "$root\bin\obj\hiddenboot\HiddenBoot.dll" "$root\bin\test"
     Build "$root\test\BepInExPlugin\BepInExPlugin.csproj" "$root\bin\obj\bepinex"
     Copy-Item "$root\bin\obj\bepinex\RailLoaderTest.BepInEx.dll" "$root\bin\test\plugins"
     # Coexistence with a large real plugin; left out when its source is not there.

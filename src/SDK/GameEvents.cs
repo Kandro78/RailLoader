@@ -60,7 +60,8 @@ namespace RailLoader.SDK
         // ---- where the events come from ----
 
         /// The loader's own per-frame work (hotkey, deferred disabling); runs before the mods' OnTick.
-        internal static Action LoaderTick, LoaderInitialized;
+        internal static Action<bool> LoaderTick; // whether the game window is in front
+        internal static Action LoaderInitialized;
 
         internal static void Install(Harmony harmony)
         {
@@ -92,7 +93,7 @@ namespace RailLoader.SDK
         private static object lastGame, lastLocale;
         private static string loading;
 
-        private static void AfterUpdate(GameTime __0)
+        private static void AfterUpdate(tb __instance, GameTime __0)
         {
             try
             {
@@ -104,7 +105,7 @@ namespace RailLoader.SDK
                     LoaderInitialized?.Invoke();
                     Raise(OnGameInitialized);
                 }
-                LoaderTick?.Invoke();
+                try { LoaderTick?.Invoke(__instance.IsActive); } catch (Exception e) { LogOnce("LoaderTick", e); }
                 cyt game = session?.aqu();
                 c1a locale = session?.aqw();
                 if (game == null || game.v() == null) { lastGame = null; lastLocale = null; }

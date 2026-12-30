@@ -35,7 +35,11 @@ namespace RailLoader
             HarmonyFixes.Apply(harmony);
             Step("Checking the game version", CheckGame);
             GameEvents.LoaderTick = Tick;
-            GameEvents.LoaderInitialized = JsonPatches.Verify;
+            GameEvents.LoaderInitialized = () =>
+            {
+                LogFile.Info("Main menu after " + (int)(DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalSeconds + " s");
+                JsonPatches.Verify();
+            };
             GameEvents.Install(harmony);
             Step("The Mods entry in the main menu", () => MainMenuButton.Install(harmony, window));
             Step("Reading Mods", ReadMods);
@@ -67,11 +71,11 @@ namespace RailLoader
             Mods = Mod.Order(Directory.GetDirectories(dir).Where(d => File.Exists(Path.Combine(d, "mod.json"))).Select(Mod.Read).ToList());
         }
 
-        private static void Tick()
+        private static void Tick(bool active)
         {
             while (NextTick.TryDequeue(out Action a))
                 try { a(); } catch (Exception e) { LogFile.Error("Next tick: " + e); }
-            bool down = Enum.TryParse(Hotkey.Value, out Keys key) && bpo.GetService<tb>().IsActive && Keyboard.GetState().IsKeyDown(key);
+            bool down = Enum.TryParse(Hotkey.Value, out Keys key) && active && Keyboard.GetState().IsKeyDown(key);
             if (down && !keyWasDown) window.Toggle();
             keyWasDown = down;
         }

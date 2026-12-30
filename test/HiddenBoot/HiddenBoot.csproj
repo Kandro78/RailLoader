@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><AssemblyName>HiddenBoot</AssemblyName></PropertyGroup>
+  <ItemGroup>
+    <Reference Include="RailLoader"><HintPath>..\..\bin\dist\RailLoader\RailLoader.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+</Project>
