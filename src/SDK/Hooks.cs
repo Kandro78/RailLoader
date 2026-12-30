@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
 
@@ -15,7 +16,59 @@ namespace RailLoader.SDK
         /// <summary>The mod's own Harmony instance, for everything not covered here.</summary>
         public Harmony Harmony { get; }
 
-        internal Hooks(string modId) { Harmony = new Harmony(OwnerPrefix + modId); }
+        private readonly string modId;
+        internal readonly List<Hooks> Features = new List<Hooks>();
+        /// Every feature by its Harmony id.
+        internal static readonly Dictionary<string, Hooks> FeatureById = new Dictionary<string, Hooks>();
+
+        /// <summary>The feature's name, null for the mod's own hooks.</summary>
+        public string Name { get; }
+        /// <summary>Why this feature is off, or null while it works.</summary>
+        public string Error { get; private set; }
+
+        internal Hooks(string modId, string feature = null)
+        {
+            this.modId = modId;
+            Name = feature;
+            Harmony = new Harmony(OwnerPrefix + modId + (feature == null ? "" : "/" + feature));
+        }
+
+        /// <summary>Hooks that belong together and may fail alone: if <paramref name="install"/> throws, or these hooks
+        /// throw ten times, only this feature is switched off for the session and the rest of the mod goes on.</summary>
+        public Hooks Feature(string name, Action<Hooks> install)
+        {
+            var f = new Hooks(modId, name);
+            if (FeatureById.ContainsKey(f.Harmony.Id)) throw new ArgumentException("the feature \"" + name + "\" is defined twice");
+            FeatureById[f.Harmony.Id] = f;
+            Features.Add(f);
+            try { install(f); }
+            catch (Exception e) { f.Off(e); f.Harmony.UnpatchSelf(); }
+            return f;
+        }
+
+        private int errors;
+
+        /// One error may be a passing state such as a map still loading. True when this one switched the feature off.
+        internal bool HookFailed(string hook, Exception e)
+        {
+            if (Error != null) return false;
+            if (++errors == 1) LogFile.Write("ERROR", modId, "\"" + Name + "\", hook " + hook + " (goes off after 10 errors): " + e);
+            if (errors < 10) return false;
+            Off(e);
+            return true;
+        }
+
+        private void Off(Exception e)
+        {
+            Error = e.Message;
+            LogFile.Write("ERROR", modId, "\"" + Name + "\" is off for this session: " + e);
+        }
+
+        internal void Remove()
+        {
+            Harmony.UnpatchSelf();
+            foreach (Hooks f in Features) f.Harmony.UnpatchSelf();
+        }
 
         /// <summary>Runs <paramref name="hook"/> before the game's method. A hook that returns bool can skip the
         /// original by returning false. Parameters as in Harmony: __instance, __result, __0, __1...</summary>
@@ -23,6 +76,10 @@ namespace RailLoader.SDK
 
         /// <summary>Runs <paramref name="hook"/> after the game's method; "ref T __result" changes what it returned.</summary>
         public void After(MethodBase target, MethodInfo hook) { Check(target, hook); Harmony.Patch(target, postfix: new HarmonyMethod(hook)); }
+
+        /// <summary>Runs <paramref name="hook"/> after the game's method even if that threw: for putting back what
+        /// <see cref="Before"/> changed. Return the "Exception __exception" it gets, or null to swallow it.</summary>
+        public void Finally(MethodBase target, MethodInfo hook) { Check(target, hook); Harmony.Patch(target, finalizer: new HarmonyMethod(hook)); }
 
         /// <summary>Applies every [HarmonyPatch] class of the given mod assembly.</summary>
         public void PatchAll(Assembly assembly) => Harmony.PatchAll(assembly);

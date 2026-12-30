@@ -60,6 +60,8 @@ namespace RailLoader.SDK
         // ---- where the events come from ----
 
         /// The loader's own per-frame work (hotkey, deferred disabling); runs before the mods' OnTick.
+        /// <summary>Whether the game's window is the one in front. Check it before reading keys or the mouse in <see cref="OnTick"/>.</summary>
+        public static bool IsInFront { get; private set; }
         internal static Action<bool> LoaderTick; // whether the game window is in front
         internal static Action LoaderInitialized;
 
@@ -75,6 +77,8 @@ namespace RailLoader.SDK
                 Patch(harmony, m, null, nameof(AfterHitChance));
             // Barter: private b6o.c() is true when the offer holds something the merchant refuses.
             Patch(harmony, AccessTools.Method(typeof(b6o), "c", Type.EmptyTypes), null, nameof(AfterBarterCheck));
+            try { harmony.Patch(AccessTools.Method(typeof(c4o), "b"), new HarmonyMethod(typeof(WindowCore), nameof(WindowCore.BeforeFrame))); }
+            catch (Exception e) { LogFile.Error("Narrow buttons will miss their left edge: " + e.Message); }
         }
 
         private static void Patch(Harmony harmony, MethodBase target, string before, string after)
@@ -105,7 +109,8 @@ namespace RailLoader.SDK
                     LoaderInitialized?.Invoke();
                     Raise(OnGameInitialized);
                 }
-                try { LoaderTick?.Invoke(__instance.IsActive); } catch (Exception e) { LogOnce("LoaderTick", e); }
+                IsInFront = __instance.IsActive;
+                try { LoaderTick?.Invoke(IsInFront); } catch (Exception e) { LogOnce("LoaderTick", e); }
                 cyt game = session?.aqu();
                 c1a locale = session?.aqw();
                 if (game == null || game.v() == null) { lastGame = null; lastLocale = null; }

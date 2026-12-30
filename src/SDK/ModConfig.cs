@@ -84,6 +84,8 @@ namespace RailLoader.SDK
         internal int Min, Max, Step;
         internal string[] Options;
         internal Func<int, string> Format;
+        /// <summary>Whether the setting has the mod's default value.</summary>
+        public abstract bool IsDefault { get; }
         /// <summary>Back to the mod's default value.</summary>
         public abstract void Reset();
     }
@@ -115,9 +117,13 @@ namespace RailLoader.SDK
             }
         }
 
+        /// <summary>A setting reads like its value: if (NoCrime) ...</summary>
+        public static implicit operator T(Setting<T> setting) => setting.Value;
+
         /// <summary>Raised after the value changed, e.g. in the Mods window.</summary>
         public event Action<T> Changed;
 
+        public override bool IsDefault => Equals(Value, Default);
         public override void Reset() => Value = Default;
     }
 }

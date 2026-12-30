@@ -5,7 +5,9 @@
 # -Steam: installs the two archives of tools\package.ps1 instead, starts the game through Steam on the visible screen and
 # checks that RailLoader and the sample mod run in underrail.exe itself, with 4 GB of memory and no errors in the log.
 # -VaultVox <folder>: also installs an extracted VaultVox (Nexus: underrailexpedition/mods/39) and checks that both work.
-param([switch]$Steam, [string]$VaultVox, [int]$Timeout = 300, [int]$WaitLock = 120)
+# -Mods <folder>: tests other mods: installs the mods in that folder instead of RailLoader's test mods. One of them has to
+# drive the game (derive it from test\SelfTestMod\TestMod.cs). Any warning or error in the log is a failure then.
+param([switch]$Steam, [string]$VaultVox, [string]$Mods, [int]$Timeout = 300, [int]$WaitLock = 120)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $props = (& dotnet msbuild "$root\src\SDK\RailLoader.SDK.csproj" -getProperty:GameDir -getProperty:TestTools | ConvertFrom-Json).Properties
@@ -29,7 +31,7 @@ $vox = @(); if ($VaultVox) { $vox = @(Get-ChildItem $VaultVox -File | Where-Obje
 $ours += @($vox.Name) + 'UnderrailVaultVox_latest.log', 'VaultDocVox.log', 'VaultDocVox_VoiceCache.txt' | Where-Object { $_ }
 $game = $null; $ok = $false
 $build = "$root\bin"
-if ($hidden) { $build = Save-Build "$root\bin\dist", "$root\bin\test"; Enter-GameLock 'Underrail' $WaitLock -Weight Light }
+if ($hidden) { $build = Save-Build "$root\bin\dist", "$root\bin\test"; if ($Mods) { $Mods = Join-Path (Save-Build $Mods) (Split-Path $Mods -Leaf) }; Enter-GameLock 'Underrail' $WaitLock -Weight Light }
 elseif ($locked) { Enter-GameLock 'Underrail' $WaitLock -Visible }
 try {
     if (Get-Process underrail, UnderrailCheats -ErrorAction SilentlyContinue) { throw 'Close the game first.' }
@@ -67,9 +69,12 @@ try {
         return
     }
     Copy-Item "$build\dist\*" $g -Recurse
-    Copy-Item "$build\test\Mods" $g -Recurse
-    New-Item "$g\BepInEx" -ItemType Directory | Out-Null
-    Copy-Item "$build\test\plugins" "$g\BepInEx" -Recurse
+    if ($Mods) { New-Item "$g\Mods" -ItemType Directory | Out-Null; Copy-Item "$Mods\*" "$g\Mods" -Recurse }
+    else {
+        Copy-Item "$build\test\Mods" $g -Recurse
+        New-Item "$g\BepInEx" -ItemType Directory | Out-Null
+        Copy-Item "$build\test\plugins" "$g\BepInEx" -Recurse
+    }
     foreach ($f in $vox) { Copy-Item $f.FullName $g }
     if ($hidden) {
         Copy-Item "$build\test\HiddenBoot.dll" "$g\RailLoader"
@@ -103,6 +108,7 @@ try {
     foreach ($c in $crash) { if ($files -notmatch [regex]::Escape($c.FullName)) { "CRASH LOG $($c.Name)"; Get-Content $c.FullName; Remove-Item $c.FullName } }
     $fails = @($lines -match 'SELFTEST FAIL').Count
     $ok = $done -and $fails -eq 0
+    if ($Mods -and $lines -match ' (ERROR|WARN) ') { $ok = $false; 'FAIL errors or warnings in the log' }
     if ($VaultVox) {
         $voxLog = @(Get-Content "$g\UnderrailVaultVox_latest.log" -Encoding UTF8 -ErrorAction SilentlyContinue)
         $voxLog | Set-Content "$root\bin\selftest-vaultvox.log" -Encoding UTF8

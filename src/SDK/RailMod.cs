@@ -13,6 +13,8 @@ namespace RailLoader.SDK
         public ModLog Log { get; internal set; }
         /// <summary>Settings stored in the mod's config.json and shown in the Mods window.</summary>
         public ModConfig Config { get; internal set; }
+        /// <summary>The mod's own window, if it has one: the Mods window then shows a button for it in place of the settings.</summary>
+        public ModWindow Window { get; protected set; }
         /// <summary>Hooks into game code, removed again if the mod is disabled.</summary>
         public Hooks Hooks { get; internal set; }
 

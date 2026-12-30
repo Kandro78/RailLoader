@@ -39,23 +39,34 @@ namespace RailLoader
         }
 
         private static readonly Dictionary<string, Assembly> hooks = new Dictionary<string, Assembly>();
+        private static readonly Dictionary<string, Hooks> features = new Dictionary<string, Hooks>();
         private static readonly HashSet<string> failed = new HashSet<string>();
 
-        private static void WrapHooks(HarmonyMethod[] __1)
+        private static void WrapHooks(string __0, HarmonyMethod[] __1)
         {
             foreach (HarmonyMethod m in __1)
                 if (m?.method != null)
                 {
                     m.wrapTryCatch = true;
-                    lock (hooks) hooks[m.method.FullDescription()] = m.method.Module.Assembly;
+                    lock (hooks)
+                    {
+                        hooks[m.method.FullDescription()] = m.method.Module.Assembly;
+                        if (Hooks.FeatureById.TryGetValue(__0, out Hooks feature)) features[m.method.FullDescription()] = feature;
+                    }
                 }
         }
 
         private static bool HookThrew(object __0, string __1)
         {
             Assembly mod;
-            lock (hooks) if (!hooks.TryGetValue(__1, out mod)) return true;
+            Hooks feature;
+            lock (hooks) { if (!hooks.TryGetValue(__1, out mod)) return true; features.TryGetValue(__1, out feature); }
             Exception e = __0 as Exception ?? new Exception(Convert.ToString(__0));
+            if (feature != null)
+            {
+                if (feature.HookFailed(__1, e)) Loader.NextTick.Enqueue(() => feature.Harmony.UnpatchSelf()); // not now: this runs inside one of them
+                return false;
+            }
             if (Loader.Mods.Any(m => m.Owns(mod))) { Guard.Fault(mod, "Hook " + __1, e); return false; }
             // These hooks stay on and may fail every frame: only the first error of each is written down.
             lock (hooks) if (!failed.Add(__1)) return false;

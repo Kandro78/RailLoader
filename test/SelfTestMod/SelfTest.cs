@@ -11,116 +11,41 @@ using TimelapseVertigo.Common.Settings;
 
 // Drives a real game session and writes "SELFTEST PASS/FAIL" lines. Started by tools\selftest.ps1 with a copy of the
 // saves backed up; never shipped. It changes the loaded game, so nothing here may run on a player's setup.
-public class SelfTest : RailMod
+public class SelfTest : TestMod
 {
     [DllImport("kernel32.dll")] private static extern IntPtr VirtualAlloc(IntPtr at, UIntPtr size, uint type, uint protect);
     [DllImport("kernel32.dll")] private static extern bool VirtualFree(IntPtr at, UIntPtr size, uint type);
 
-    private readonly string shots = Environment.GetEnvironmentVariable("RAILLOADER_SHOTS");
-    private readonly Queue<KeyValuePair<int, Action>> steps = new Queue<KeyValuePair<int, Action>>();
-    private double wait;
-    private int passed, failed, saveLoads, areaLoads, beforeSaves, hits, barters;
-    private bool initialized, refuseBarter, forceMiss;
+    private int beforeSaves, hits, barters;
+    private bool refuseBarter, forceMiss;
 
     public override void Load()
     {
-        Hooks.Before(AccessTools.Method(typeof(tb), "k6"), Hooks.Method(typeof(SelfTest), nameof(NoFullscreen)));
-        Hooks.After(AccessTools.Method(typeof(tb), "Initialize"), Hooks.Method(typeof(SelfTest), nameof(AlwaysActive)));
-
-        Hooks.After(AccessTools.Method(typeof(Mouse), "GetState"), Hooks.Method(typeof(SelfTest), nameof(TestMouse)));
-
-        if (!string.IsNullOrEmpty(shots))
-        {
-            Hooks.After(AccessTools.GetDeclaredConstructors(typeof(tb)).First(c => !c.IsStatic), Hooks.Method(typeof(SelfTest), nameof(HiDef)));
-            Hooks.After(AccessTools.Method(typeof(tb), "Draw"), Hooks.Method(typeof(SelfTest), nameof(AfterDraw)));
-        }
-        GameEvents.OnGameInitialized += () => { initialized = true; Plan(); };
-        GameEvents.OnSaveLoaded += e => { saveLoads++; Log.Info("save loaded: " + (e.SaveName ?? "new game")); };
-        GameEvents.OnAreaLoaded += e => { areaLoads++; Log.Info("area loaded: " + e.LocaleId); };
+        base.Load();
         GameEvents.OnBeforeSave += e => beforeSaves++;
         GameEvents.OnHitCalculation += e => { hits++; if (forceMiss) e.Chance = 0; };
         GameEvents.OnBarterValidate += e => { barters++; if (refuseBarter) e.Allowed = false; };
-        GameEvents.OnTick += Tick;
-        Watch(System.Threading.Thread.CurrentThread);
     }
 
-    // No frame for a minute: log where the game's thread stands.
-    private volatile int ticks;
-    private void Watch(System.Threading.Thread game) => new System.Threading.Thread(() =>
+
+    protected override void Plan()
     {
-        for (int last = -1; ;)
-        {
-            System.Threading.Thread.Sleep(60000);
-            if (ticks != last) { last = ticks; continue; }
-            string stack = "none";
-            game.Suspend();
-            try { stack = new System.Diagnostics.StackTrace(game, false).ToString(); } catch (Exception e) { stack = e.Message; } finally { game.Resume(); }
-            Log.Info("SELFTEST FAIL stuck: " + game.GetApartmentState() + ", " + ticks + " frames, main thread at\n" + stack);
-            return;
-        }
-    }) { IsBackground = true }.Start();
-
-    private static void NoFullscreen(ref Ouroboros.Common.OuroborosDisplayMode __0)
-    {
-        if (__0 == Ouroboros.Common.OuroborosDisplayMode.Fullscreen) __0 = Ouroboros.Common.OuroborosDisplayMode.BorderlessWindowed;
-    }
-    private static void AlwaysActive(tb __instance) => __instance.a(true);
-
-    // ---- steps: each runs after a pause in ms ----
-
-    private void Then(int ms, Action a) => steps.Enqueue(new KeyValuePair<int, Action>(ms, a));
-
-    private Func<bool> until;
-    private void Tick(double ms)
-    {
-        ticks++;
-        if (steps.Count == 0) return;
-        wait += ms;
-        if (until != null)
-        {
-            if (!until()) { if (wait < 90000) return; Result(false, "waiting", "timed out"); }
-            until = null;
-            wait = 0;
-            return;
-        }
-        if (wait < steps.Peek().Key) return;
-        wait = 0;
-        Action step = steps.Dequeue().Value;
-        try { step(); } catch (Exception e) { Result(false, step.Method.Name, "threw " + e); }
-    }
-
-    private void Result(bool ok, string name, string detail)
-    {
-        if (ok) passed++; else failed++;
-        Log.Info("SELFTEST " + (ok ? "PASS " : "FAIL ") + name + ": " + detail);
-    }
-
-    private void Check(string name, Func<string> test)
-    {
-        try { Result(true, name, test()); }
-        catch (Exception e) { Result(false, name, (e as TargetInvocationException)?.InnerException?.ToString() ?? e.ToString()); }
-    }
-
-    private static string Equal<T>(T want, T got, string what = "") => Equals(want, got) ? what + got : throw new Exception(what + "expected " + want + ", got " + got);
-    private static void Need(bool ok, string what) { if (!ok) throw new Exception(what); }
-
-    private static Type T(string assembly, string type) => AppDomain.CurrentDomain.GetAssemblies().First(a => a.GetName().Name == assembly).GetType(type, true);
-    private static object Static(Type t, string field) => AccessTools.Field(t, field).GetValue(null);
-
-    private void Plan()
-    {
+        looking = Mods;
         Then(1500, Menu);
+        Features();
         foreach (var size in new[] { new[] { 1024, 768 }, new[] { 1280, 1024 }, new[] { 1920, 1080 }, new[] { 2560, 1440 } })
         {
             Then(500, () => { Resolution(size[0], size[1]); UiSizeTo(AutoSize(size[0], size[1])); });
             Then(1000, () => new ep0().a()); // the game lays its main menu out only when it is built
             Then(2500, () => { MenuFits(); Shot("menu-" + size[1]); });
             Windows(size[1] + "-");
+            RowsWindow(size[1] + "-");
         }
         ByMouse();
         Then(500, () => { UiSizeTo(UiSize.Classic); });
         Then(2500, () => { });
         Windows("classic-");
+        RowsWindow("classic-");
         Then(500, () => { UiSizeTo(startSize.Value); });
         Then(1500, Resume);
         Then(4000, InGame);
@@ -136,28 +61,12 @@ public class SelfTest : RailMod
         Then(500, Save);
         Then(1500, LoadSaved);
         Then(4000, AfterReload);
-        Then(200, () => Log.Info("SELFTEST done " + passed + "/" + (passed + failed)));
+        Done();
     }
 
     // ---- the player's way: mouse only ----
 
-    private static MouseState mouse;
-    private static void TestMouse(ref MouseState __result) => __result = mouse;
-    private static void Point(euz at, bool down = false) => mouse = new MouseState(at.at().X + W(at.Size) / 2, at.at().Y + H(at.Size) / 2, 0,
-        down ? ButtonState.Pressed : ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released);
-
-    private void Click(Func<euz> target)
-    {
-        Then(200, () => Point(target()));
-        Then(200, () => Point(target(), true));
-        Then(150, () => mouse = new MouseState(mouse.X, mouse.Y, 0, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released));
-    }
-
-    private static IEnumerable<euz> All(euz root) => root.Controls.SelectMany(c => new[] { c }.Concat(All(c)));
     private static euz MenuEntry(string text) => All(bpo.GetServiceOrThrow<bcm>().aau()).OfType<zt>().First(z => z.Text == text);
-    private static euz Core => (euz)AccessTools.Field(typeof(ModWindow), "core").GetValue(Mods);
-    private static T Shown<T>(string text) where T : euz => All(Core).OfType<T>().First(c => c.Text != null && c.Text.StartsWith(text) && ShownNow(c));
-    private static bool ShownNow(euz c) { for (; c != null; c = c.Parent) if (!c.Visible) return false; return true; }
     private static aw9 KeyList => All(Core).OfType<aw9>().First(ShownNow);
 
     private void MenuFits() => Check("main menu fits the screen", () =>
@@ -200,80 +109,117 @@ public class SelfTest : RailMod
         foreach (string tab in new[] { "Mods", "Settings", "Game data", "Problems" })
         {
             Then(300, () => ShowTab(prefix, tab));
+            if (tab == "Settings") Then(0, () => Check("settings rows", () => { Need(All(Core).OfType<aw9>().Any(ShownNow), "none"); return "there"; }));
             Then(700, () => Shot(prefix + tab.Replace(" ", "").ToLowerInvariant()));
         }
         Then(200, CloseMods);
     }
 
-    private void ShowTab(string prefix, string tab) => Check(prefix + "tab " + tab, () =>
+    // ---- the row kinds the Mods window doesn't use ----
+
+    private sealed class Rows : ModWindow
     {
-        euz core = (euz)AccessTools.Field(typeof(ModWindow), "core").GetValue(Mods);
-        var tabs = (dpg)AccessTools.Field(core.GetType(), "tabs").GetValue(core);
-        List<cvh> pages = tabs.n().OfType<cvh>().ToList();
-        cvh page = pages.First(p => p.Text.StartsWith(tab));
-        tabs.e(page);
-        // Every label inside the page and above Close, no two controls on top of each other.
-        euz close = (euz)AccessTools.Field(core.GetType(), "closeButton").GetValue(core);
-        var bad = new List<string>();
-        esj screen = bpo.GetServiceOrThrow<bef>().k0();
-        if (!new Microsoft.Xna.Framework.Rectangle(0, 0, W(screen), H(screen)).Contains(Box(tabs))) bad.Add("window " + Box(tabs) + " is larger than the screen");
-        var rows = page.Controls.Where(c => c.Visible && !(c is avo a && string.IsNullOrWhiteSpace(a.Text))).ToList();
-        foreach (euz c in rows)
+        public int Count = 30, Clicked = -1, Number = 7;
+        public int[] Typed;
+        public ListRow<int> Picked;
+        public Setting<bool> On;
+        public Setting<int> Speed;
+        public Rows() : base("Rows") { }
+        protected override int TabRows => 2;
+        protected override void Build()
         {
-            var r = Box(c);
-            if (r.Right > tabs.at().X + W(tabs.Size) || r.Left < tabs.at().X || c is avo && r.Bottom > close.at().Y) bad.Add("outside: " + Text(c));
-            if (c is avo && Text(c).Contains("'  ") && !rows.Any(d => d.at().X == c.at().X && d.at().Y < c.at().Y)) bad.Add("split over two columns: " + Text(c));
-            foreach (euz d in rows)
-                if (rows.IndexOf(d) > rows.IndexOf(c) && Box(d).Intersects(r) && Microsoft.Xna.Framework.Rectangle.Intersect(Box(d), r).Height > 4) bad.Add("overlap: " + Text(c) + " / " + Text(d));
+            FooterButton("Other", () => Clicked = 99, "tip");
+            Tab("Lists");
+            Header("A long list");
+            Picked = List("Numbers", () => Enumerable.Range(1, Count), n => "Entry " + n, ("Take", n => Clicked = n), ("Fewer", n => Count = 3), ("More", n => Count = 30), ("Fourth", n => { }));
+            Tip(() => "Entry " + Picked.Selected);
+            List("Nothing", () => new string[0], x => x, ("Never", x => Clicked = -5));
+            Text(() => "Picked " + Picked.Selected);
+            NextColumn();
+            Header("Numbers");
+            Buttons(() => "Value: " + Number, ("-1", () => Number--), ("+1", () => Number++));
+            Buttons("One", ("A longer caption", () => { }));
+            Numbers("Time", new[] { 1, 30 }, new[] { "h", "min" }, "Skip", v => Typed = v);
+            Tab("Settings");
+            WideLabels(40);
+            Header("Counted");
+            Show(On, count: true);
+            Show(Speed, count: true);
+            for (int i = 3; i <= 12; i++) { Tab("Tab " + i); Header("Section " + i); Note("Page " + i); }
         }
-        Need(bad.Count == 0, string.Join("; ", bad.Take(6)));
-        return rows.Count + " controls, tabs: " + string.Join(" | ", pages.Select(p => p.Text));
-    });
-
-    private static string Text(euz c) => c.GetType().Name + " '" + c.Text + "'";
-    private static readonly FieldInfo width = AccessTools.Field(typeof(esj), "c"), height = AccessTools.Field(typeof(esj), "d");
-    private static int W(esj s) => (int)width.GetValue(s);
-    private static int H(esj s) => (int)height.GetValue(s);
-    private static Microsoft.Xna.Framework.Rectangle Box(euz c) => new Microsoft.Xna.Framework.Rectangle(c.at().X, c.at().Y, W(c.Size), H(c.Size));
-
-    private void Resolution(int w, int h) => Check("resolution " + w + "x" + h, () =>
-    {
-        bef screen = bpo.GetServiceOrThrow<bef>();
-        screen.k3(w, h);
-        screen.k8();
-        return Equal(w + "x" + h, W(screen.k0()) + "x" + H(screen.k0()));
-    });
-
-    // What "Auto" gives at this height (efw.cs); Options offers nothing bigger than fits.
-    private static UiSize AutoSize(int width, int height) => height > 1200 ? UiSize.Huge : height <= 800 || width < 1200 ? UiSize.Small : UiSize.Large;
-
-    private UiSize? startSize;
-    private void UiSizeTo(UiSize size)
-    {
-        cnk session = bpo.GetServiceOrThrow<cnk>();
-        var settings = session.aq1().f();
-        startSize = startSize ?? settings.b().m();
-        settings.b().b(size);
-        session.arc(settings);
     }
 
-    private void Shot(string name)
+    private Rows rows;
+    private void RowsWindow(string prefix)
     {
-        if (!string.IsNullOrEmpty(shots)) shot = Path.Combine(shots, name + ".png");
+        Then(200, () =>
+        {
+            if (rows == null) rows = new Rows { On = Config.Toggle("rowsOn", "A switch", false, "Its tip"), Speed = Config.Slider("rowsSpeed", "A speed", 100, 50, 300, 25, null, v => v + "%") };
+            rows.On.Reset(); rows.Speed.Reset(); rows.LastTab = "Lists"; rows.Count = 30;
+            Need(rows.Open(), "no screen");
+            looking = rows;
+        });
+        foreach (string tab in new[] { "Lists", "Settings", "Tab 12" })
+        {
+            Then(300, () => ShowTab(prefix + "rows ", tab));
+            Then(500, () => Shot(prefix + "rows-" + tab.Replace(" ", "").ToLowerInvariant()));
+        }
+        if (prefix == "1080-") RowsByMouse();
+        Then(200, () => { rows.Close(); looking = Mods; });
     }
 
-    // The game runs in XNA's Reach profile, which can't read the screen back; taken at the end of Draw, before it is shown.
-    private static string shot;
-    private static void HiDef(tb __instance) =>
-        ((Microsoft.Xna.Framework.GraphicsDeviceManager)AccessTools.GetDeclaredFields(typeof(tb)).First(f => f.FieldType == typeof(Microsoft.Xna.Framework.GraphicsDeviceManager)).GetValue(__instance))
-            .GraphicsProfile = Microsoft.Xna.Framework.Graphics.GraphicsProfile.HiDef;
-    private static void AfterDraw(tb __instance)
+    private void RowsByMouse()
     {
-        if (shot == null) return;
-        string file = shot;
-        shot = null;
-        using (var picture = __instance.lb())
-        using (var f = File.Create(file)) picture.SaveAsPng(f, picture.Width, picture.Height);
+        Then(200, () => ShowTab("mouse-", "Lists"));
+        Click(() => Shown<dak>(">"));
+        Click(() => Shown<dak>("Take"));
+        Then(400, () => Check("list: next page and its first entry", () => Equal(15, rows.Clicked) + ", shown: " + Shown<avo>("Picked 15").Text));
+        Click(() => Shown<dak>("Fewer"));
+        Then(400, () => Check("list: shorter after a click", () => { Equal(1, rows.Picked.Selected, "picked "); return Equal(false, Shown<dak>(">").Enabled, "arrows "); }));
+        Click(() => Shown<dak>("+1"));
+        Click(() => Shown<dak>("Skip"));
+        Click(() => Shown<dak>("Other"));
+        Then(400, () => Check("button row, number row and bottom button", () =>
+        {
+            Shown<avo>("Value: 8");
+            Equal("1,30", string.Join(",", rows.Typed));
+            return Equal(99, rows.Clicked, "bottom button ");
+        }));
+        Then(200, () => { ShowTab("mouse-", "Settings"); rows.On.Value = true; rows.Speed.Value = 150; });
+        Then(400, () => { Check("counts what is on", () => All(Core).OfType<cvh>().Select(p => p.Text).First(t => t == "Settings (2)") + ", " + Shown<avo>("2 switched on").Text); Shot("mouse-rows-counted"); });
+    }
+
+    private static int featureCalls;
+    private static void FeatureThrows() { featureCalls++; throw new InvalidOperationException("meant to fail"); }
+    private static void FeatureWorks(ref int __result) => __result += 100;
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)] private static int FeatureTarget() => 1;
+
+    private void Features()
+    {
+        Hooks bad = null, good = null;
+        Check("a feature that can't be installed", () =>
+        {
+            Hooks broken = Hooks.Feature("no target", h => h.Before(null, Hooks.Method(typeof(SelfTest), nameof(FeatureThrows))));
+            Need(broken.Error != null, "no error");
+            return broken.Error;
+        });
+        Check("a feature's throwing hook", () =>
+        {
+            MethodInfo target = AccessTools.Method(typeof(SelfTest), nameof(FeatureTarget));
+            bad = Hooks.Feature("throws", h => h.Before(target, Hooks.Method(typeof(SelfTest), nameof(FeatureThrows))));
+            good = Hooks.Feature("works", h => h.After(target, Hooks.Method(typeof(SelfTest), nameof(FeatureWorks))));
+            for (int i = 0; i < 9; i++) Equal(101, FeatureTarget());
+            Equal(null, bad.Error, "after 9 errors ");
+            FeatureTarget();
+            return "after 10 errors: " + bad.Error;
+        });
+        Then(300, () => Check("only that feature is off", () =>
+        {
+            Equal(101, FeatureTarget());
+            Equal(10, featureCalls, "calls of the broken hook ");
+            Need(bad.Error == "meant to fail" && good.Error == null, bad.Error + " / " + good.Error);
+            return "the mod and its other feature go on";
+        }));
     }
 
     // ---- main menu ----
@@ -429,9 +375,7 @@ public class SelfTest : RailMod
     private void Resume()
     {
         Check("throwing hook's mod is disabled", () => Equal(2, (int)AccessTools.Method(T("ThrowInHook", "ThrowingMod"), "Target").Invoke(null, new object[] { 1 }), "Target(1) = "));
-        var menu = bpo.GetService<bcm>().aau() as a8k;
-        AccessTools.Method(typeof(a8k), "d", new[] { typeof(object), typeof(b25) }).Invoke(menu, new object[] { null, null });
-        until = () => saveLoads == 1;
+        ResumeLastSaved();
     }
 
     // ---- in the loaded game ----

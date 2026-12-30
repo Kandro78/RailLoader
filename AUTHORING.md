@@ -68,11 +68,41 @@ public class MyMod : RailMod
 | Merchants | `Merchant.All`: `Restock`, `AddStock`, `Money`, `OpenBarter` |
 | Time, places, console | `World`, `DevConsole.Run("...")` |
 | Settings | `Config.Toggle`, `Slider`, `Choice`, `Text`: saved in `config.json` and shown in the Mods window |
-| Your own window in the game's style | Derive from `ModWindow` |
+| Your own window in the game's style | Derive from `ModWindow`, see below |
 | Find an obfuscated class | `GameTypes.Get("Character")`; `GameTypes.Names` lists all |
-| Hook a method | `Hooks.Before`, `Hooks.After`, `Hooks.PatchAll` |
+| Hook a method | `Hooks.Before`, `Hooks.After`, `Hooks.Finally`, `Hooks.PatchAll` |
+| Hooks that may fail on their own | `Hooks.Feature` |
 
 `Player.Current` is null in the main menu. All events run on the game's main thread; do your work there too.
+
+A setting reads like its value (`if (on) ...`), and writing `on.Value` saves it at once.
+
+## Your own window
+
+```csharp
+public class MyWindow : ModWindow
+{
+    public MyWindow() : base("My Mod") { }
+    protected override void Build()
+    {
+        Tab("Items");
+        Header("Give");
+        List("Item", () => Item.AllPaths(), p => p, ("Give", p => Player.Current.Give(Item.Create(p, 1))));
+        Tip("Hover text of the row above.");
+        NextColumn();
+        Show(MyMod.DoubleXp, count: true);
+        FooterButton("Reset", () => MyMod.DoubleXp.Reset());
+    }
+}
+```
+
+- `Build` runs each time the window opens. The rows read their values again after every click, so a list is always up to date.
+- Rows: `Toggle`, `Slider`, `Dropdown`, `TextInput`, `Numbers`, `Button`, `Buttons`, `List`, `Text`, `Value`, `Note`, `Paragraph`, and `Show(setting)` for a setting of yours. `Tip` belongs to the row before it.
+- `count: true` (or `Count(() => ...)` after a row) shows in the tab's name how many of its switches are on.
+- `TabRows => 2` gives the tabs a second row; `WideLabels` leaves more room for the labels.
+- Set `Window = new MyWindow();` in `Load`: the Mods window then shows an Open button for it. It can be opened in the main menu too, where `Player.Current` is null.
+- `OnError` decides what an exception in a row does. Return true if you dealt with it; otherwise it switches the mod off.
+- Reading keys in `OnTick`: check `GameEvents.IsInFront` first, and `ModWindow.AnyOpen` if the key should rest while a window is open.
 
 ## Hooks
 
@@ -83,8 +113,16 @@ private static void Lighter(ref double __result) => __result *= 0.5;
 
 Hooks are [HarmonyX](https://github.com/BepInEx/HarmonyX/wiki) patches, with one difference: in a 32-bit process, plain HarmonyX crashes on instance methods that return `double` or `long`. RailLoader repairs that at start for all mods and BepInEx plugins. Should the repair ever fail, `Hooks` refuses such a method with a message; hook the method that calls it, or a static one, instead. `Hooks.Problem(method)` tells you beforehand.
 
+A mod with many independent hooks can group them, so that one broken by a game update doesn't take the others with it:
+
+```csharp
+Hooks.Feature("Cheaper prices", h => h.After(target, Hooks.Method(typeof(MyMod), nameof(Cheaper))));
+```
+
+If its hooks can't be installed, or they throw ten times, only this feature goes off; the Mods window shows the mod as "Partly on" and names the feature under Problems.
+
 Don't ship your own `0Harmony.dll`.
 
 ## When a mod fails
 
-An exception in `Load`, in an event handler or in a hook switches the mod off until the next start: its handlers and hooks are removed, the error is in the Mods window and in `RailLoader\RailLoader.log`. What it changed before that stays changed. Errors in a BepInEx plugin's `Load` and in its Harmony patches are caught as well, but the plugin's patches stay on; the first error of each patch is in the log, and the Mods window shows the plugin as "Has errors".
+An exception in `Load`, in an event handler or in a hook (outside a `Feature`) switches the mod off until the next start: its handlers and hooks are removed, the error is in the Mods window and in `RailLoader\RailLoader.log`. What it changed before that stays changed. Errors in a BepInEx plugin's `Load` and in its Harmony patches are caught as well, but the plugin's patches stay on; the first error of each patch is in the log, and the Mods window shows the plugin as "Has errors".

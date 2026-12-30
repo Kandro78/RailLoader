@@ -19,6 +19,8 @@ namespace RailLoader
         public Hooks Hooks;
         public ModState State = ModState.Loaded;
         public string Error;
+        public ModWindow Window => Instances.Select(m => m.Window).FirstOrDefault(w => w != null);
+        public IEnumerable<Hooks> OffFeatures => Hooks == null ? Enumerable.Empty<Hooks>() : Hooks.Features.Where(f => f.Error != null);
 
         // Also true for further DLLs the mod's own one uses: they lie in the same folder.
         public bool Owns(Assembly a) => !a.IsDynamic && a.Location.StartsWith(Info.Folder + "\\", StringComparison.OrdinalIgnoreCase);
@@ -146,7 +148,7 @@ namespace RailLoader
             Error = reason;
             LogFile.Write("ERROR", Info.Id, "Disabled for this session. " + reason + (e == null ? "" : Environment.NewLine + e));
             GameEvents.RemoveHandlers(Owns);
-            Loader.NextTick.Enqueue(() => Hooks.Harmony.UnpatchSelf());
+            Loader.NextTick.Enqueue(Hooks.Remove);
         }
     }
 }
