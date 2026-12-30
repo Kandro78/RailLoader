@@ -18,6 +18,7 @@ Copy-Item "$root\bin\loader\RailLoader.dll" "$dist\RailLoader"
 Copy-Item "$root\bin\loader\RailLoader.SDK.dll", "$root\bin\loader\RailLoader.SDK.xml" $lib
 # HarmonyX, MonoMod, Cecil and BepInEx, unchanged from BepInEx 6.0.0-pre.2 (NET.Framework, x86)
 Copy-Item "$bep\*.dll" $lib
+Get-ChildItem $lib | ForEach-Object { $_.IsReadOnly = $false }   # some unzip tools mark them read-only
 Build "$root\Examples\SampleMod\src\SampleMod.csproj" "$root\bin\sample" "-p:SdkDir=$lib"
 
 if ($Test) {
