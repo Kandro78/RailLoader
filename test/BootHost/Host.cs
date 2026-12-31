@@ -24,6 +24,15 @@ internal static class Host
                     catch (Exception e) { bad++; Console.WriteLine("DOES NOT COMPILE " + t + "." + m.Name + ": " + e.Message); }
                 }
         }
+        // What every JSON item patch goes through. A private member of the game shows only when the code runs.
+        Type values = AppDomain.CurrentDomain.GetAssemblies().First(a => a.GetName().Name == "RailLoader.SDK").GetType("RailLoader.SDK.SavedValues");
+        try
+        {
+            object changed = values.GetMethod("Change").Invoke(null, new object[] { new Exception("old"), new System.Collections.Generic.Dictionary<string, object> { { "Message", "new" } }, new System.Collections.Generic.List<string>() });
+            Console.WriteLine("changed record: " + ((Exception)changed).Message + " (new expected)");
+            if (((Exception)changed).Message != "new") return 1;
+        }
+        catch (TargetInvocationException e) { Console.WriteLine("CHANGING A RECORD FAILS: " + e.InnerException.Message); return 1; }
         Type names = AppDomain.CurrentDomain.GetAssemblies().First(a => a.GetName().Name == "RailLoader.SDK").GetType("RailLoader.SDK.GameTypes");
         string[] missing = ((System.Collections.Generic.IEnumerable<string>)names.GetProperty("Names").GetValue(null, null)).Where(n => names.GetMethod("Find").Invoke(null, new object[] { n }) == null).ToArray();
         Console.WriteLine("repaired: " + all + " methods, " + bad + " bad, game class names not found: " + missing.Length + " " + string.Join(" ", missing));

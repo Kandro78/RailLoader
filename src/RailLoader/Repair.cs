@@ -151,12 +151,31 @@ namespace RailLoader
                 }
                 foreach (TypeReference t in m.GetTypeReferences()) Type(t);
                 foreach (Action change in changes.Values) change();
+                IgnoreAccess(m);
                 if (newName != null) { m.Assembly.Name.Name = newName; m.Name = newName + ".dll"; }
                 m.Write(to + ".tmp");
                 File.Delete(to);
                 File.Move(to + ".tmp", to);
                 return missing.ToList();
             }
+        }
+
+        // The obfuscator makes some private fields public in one build and not in another. .NET lets an assembly with this
+        // attribute use them anyway; it goes by the attribute's name, so each copy gets its own.
+        private static void IgnoreAccess(ModuleDefinition m)
+        {
+            var type = new TypeDefinition("System.Runtime.CompilerServices", "IgnoresAccessChecksToAttribute", TypeAttributes.NotPublic | TypeAttributes.Sealed, m.ImportReference(typeof(Attribute)));
+            var constructor = new MethodDefinition(".ctor", MethodAttributes.Public | MethodAttributes.HideBySig | MethodAttributes.SpecialName | MethodAttributes.RTSpecialName, m.TypeSystem.Void);
+            constructor.Parameters.Add(new ParameterDefinition(m.TypeSystem.String));
+            var il = constructor.Body.GetILProcessor();
+            il.Emit(Mono.Cecil.Cil.OpCodes.Ldarg_0);
+            il.Emit(Mono.Cecil.Cil.OpCodes.Call, m.ImportReference(typeof(Attribute).GetConstructor(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic, null, System.Type.EmptyTypes, null)));
+            il.Emit(Mono.Cecil.Cil.OpCodes.Ret);
+            type.Methods.Add(constructor);
+            m.Types.Add(type);
+            var attribute = new CustomAttribute(constructor);
+            attribute.ConstructorArguments.Add(new CustomAttributeArgument(m.TypeSystem.String, "underrail"));
+            m.Assembly.CustomAttributes.Add(attribute);
         }
 
         private static MethodDefinition Overridden(TypeDefinition type, MethodDefinition d)

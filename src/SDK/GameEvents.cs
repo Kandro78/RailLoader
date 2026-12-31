@@ -77,6 +77,7 @@ namespace RailLoader.SDK
                 Patch(harmony, m, null, nameof(AfterHitChance));
             // Barter: private b6o.c() is true when the offer holds something the merchant refuses.
             Patch(harmony, AccessTools.Method(typeof(b6o), "c", Type.EmptyTypes), null, nameof(AfterBarterCheck));
+            if (ModWindow.Unavailable) return;
             try { harmony.Patch(AccessTools.Method(typeof(c4o), "b"), new HarmonyMethod(typeof(WindowCore), nameof(WindowCore.BeforeFrame))); }
             catch (Exception e) { LogFile.Error("Narrow buttons will miss their left edge: " + e.Message); }
         }
