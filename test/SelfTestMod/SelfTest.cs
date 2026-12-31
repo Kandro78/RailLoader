@@ -102,7 +102,7 @@ public class SelfTest : TestMod
         Click(() => SwitchOf("Sample Mod"));
         Then(800, () => { Check("the text beside the switch is not covered", () => ((System.Collections.IDictionary)AccessTools.Field(Core.GetType(), "tips").GetValue(Core)).Contains(SwitchOf("Sample Mod")) ? throw new Exception("tooltip on the checkbox") : "no tooltip"); Check("switch a mod off", () => Shown<avo>("Off after a restart").Text + ", " + Equal(true, Off("sample.mod"), "stored ")); Shot("mouse-switch"); });
         Click(() => SwitchOf("Sample Mod"));
-        Then(400, () => Check("switch it on again", () => Shown<avo>("On, version 1.1.2").Text + ", " + Equal(false, Off("sample.mod"), "stored ")));
+        Then(400, () => Check("switch it on again", () => Shown<avo>("On, version 1.1.3").Text + ", " + Equal(false, Off("sample.mod"), "stored ")));
         Then(300, () => ShowTab("mouse-", "Settings"));
         Click(() => KeyList);
         Then(800, () => { Check("drop-down opens", () => { Equal(9, KeyList.Controls.OfType<zt>().Count(), "entries: "); return "9 entries"; }); Shot("mouse-dropdown"); });

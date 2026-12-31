@@ -1,6 +1,6 @@
 # Writing mods for RailLoader
 
-This guide targets RailLoader 1.1.2 and Underrail 1.3.1.2 on Steam. Install RailLoader first. Paths below start in the Underrail folder unless stated otherwise.
+This guide targets RailLoader 1.1.3 and Underrail 1.3.1.2 on Steam. Install RailLoader first. Paths below start in the Underrail folder unless stated otherwise.
 
 The optional RailLoader Sample download includes a working mod in `Mods\SampleMod`. Its source is also in `Examples\SampleMod` in the repository. It changes hit chance and patches two items. The tutorial below builds a separate mod called `MyMod`.
 
@@ -16,7 +16,7 @@ Create `Mods\MyMod\mod.json`. For a JSON-only mod, omit the `assembly` line. For
   "author": "You",
   "description": "One or two sentences for the Mods window.",
   "assembly": "MyMod.dll",
-  "dependencies": { "railloader": "1.1.2" }
+  "dependencies": { "railloader": "1.1.3" }
 }
 ```
 
