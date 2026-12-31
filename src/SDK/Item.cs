@@ -29,7 +29,7 @@ namespace RailLoader.SDK
         }
 
         /// New items from JSON files.
-        internal static List<string> Added = new List<string>();
+        internal static IEnumerable<string> Added = Enumerable.Empty<string>();
 
         /// <summary>The paths of all library items, new ones from JSON files included.</summary>
         public static IReadOnlyList<string> AllPaths()

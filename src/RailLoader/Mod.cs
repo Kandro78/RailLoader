@@ -15,6 +15,7 @@ namespace RailLoader
         public ModInfo Info;
         public string[] AssemblyFiles = new string[0];
         public readonly List<RailMod> Instances = new List<RailMod>();
+        private readonly List<Mod> dependencies = new List<Mod>();
         public ModConfig Config;
         public Hooks Hooks;
         public ModState State = ModState.Loaded;
@@ -77,20 +78,28 @@ namespace RailLoader
             {
                 if (ordered.Contains(m)) return;
                 open.Add(m);
+                m.dependencies.Clear();
                 foreach (var d in m.Info.Dependencies)
                 {
+                    Version minimum = Version(d.Value);
+                    if (minimum == null)
+                    {
+                        if (m.State == ModState.Loaded) m.Fail("invalid minimum version \"" + d.Value + "\" for \"" + d.Key + "\"");
+                        continue;
+                    }
                     if (d.Key.Equals(LoaderId, StringComparison.OrdinalIgnoreCase))
                     {
-                        if (m.State == ModState.Loaded && Version(Loader.Version) < Version(d.Value)) m.Fail("needs RailLoader " + d.Value + " or newer, installed is " + Loader.Version);
+                        if (m.State == ModState.Loaded && Version(Loader.Version) < minimum) m.Fail("needs RailLoader " + d.Value + " or newer, installed is " + Loader.Version);
                         continue;
                     }
                     if (!byId.TryGetValue(d.Key, out Mod other)) { if (m.State == ModState.Loaded) m.Fail("needs the mod \"" + d.Key + "\", which is not installed"); continue; }
                     if (open.Contains(other)) { if (m.State == ModState.Loaded) m.Fail("circular dependency with \"" + d.Key + "\""); continue; }
                     Visit(other);
+                    m.dependencies.Add(other);
                     if (m.State != ModState.Loaded) continue;
                     if (other.State == ModState.Off) m.Fail("needs the mod \"" + d.Key + "\", which is switched off");
                     else if (other.State == ModState.Failed) m.Fail("needs the mod \"" + d.Key + "\", which did not load");
-                    else if (Version(other.Info.Version) < Version(d.Value)) m.Fail("needs \"" + d.Key + "\" " + d.Value + " or newer, installed is " + other.Info.Version);
+                    else if ((Version(other.Info.Version) ?? new Version(0, 0, 0, 0)) < minimum) m.Fail("needs \"" + d.Key + "\" " + d.Value + " or newer, installed is " + other.Info.Version);
                 }
                 open.Remove(m);
                 ordered.Add(m);
@@ -101,16 +110,19 @@ namespace RailLoader
 
         private static Version Version(string text)
         {
-            string digits = new string((text ?? "").TrimStart('v', 'V', ' ').TakeWhile(c => char.IsDigit(c) || c == '.').ToArray()).Trim('.');
-            if (!digits.Contains(".")) digits = (digits.Length == 0 ? "0" : digits) + ".0";
-            if (!System.Version.TryParse(digits, out Version v)) return new Version(0, 0, 0, 0);
+            if (string.IsNullOrWhiteSpace(text)) return new Version(0, 0, 0, 0);
+            string value = text.Trim();
+            if (value.StartsWith("v", StringComparison.OrdinalIgnoreCase)) value = value.Substring(1).TrimStart();
+            string digits = value.Split('-', '+')[0];
+            if (!digits.Contains(".")) digits += ".0";
+            if (!System.Version.TryParse(digits, out Version v)) return null;
             return new Version(v.Major, v.Minor, Math.Max(0, v.Build), Math.Max(0, v.Revision)); // 1.2 equals 1.2.0
         }
 
         // Every other mod's dependencies stay as they are: only this mod's code stops running.
         public void Load()
         {
-            Mod broken = Loader.Mods.FirstOrDefault(m => m.State != ModState.Loaded && Info.Dependencies.ContainsKey(m.Info.Id));
+            Mod broken = dependencies.FirstOrDefault(m => m.State != ModState.Loaded);
             if (broken != null) { Fail("needs the mod \"" + broken.Info.Id + "\", which did not load"); return; }
             Config = new ModConfig(Path.Combine(Info.Folder, "config.json"), Info.Id);
             Hooks = new Hooks(Info.Id);
@@ -158,7 +170,7 @@ namespace RailLoader
             State = ModState.Disabled;
             Error = reason;
             LogFile.Write("ERROR", Info.Id, "Disabled for this session. " + reason + (e == null ? "" : Environment.NewLine + e));
-            GameEvents.RemoveHandlers(Owns);
+            GameEvents.RemoveHandlers(h => Owns(h.Method.Module.Assembly));
             Loader.NextTick.Enqueue(Hooks.Remove);
         }
     }

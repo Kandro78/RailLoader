@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using BepInEx;
 using BepInEx.NET.Common;
 using HarmonyLib;
+using RailLoader.SDK;
 
 // An ordinary BepInEx plugin that knows nothing of RailLoader. It hooks an instance method returning double, which
 // crashes a 32-bit process with stock HarmonyX.
@@ -33,5 +34,28 @@ public class OffPlugin : BasePlugin
 [BepInPlugin("railloader.test.bad", "BepInEx Broken Plugin", "0.1.0")]
 public class BadPlugin : BasePlugin
 {
-    public override void Load() => throw new InvalidOperationException("thrown on purpose in a BepInEx plugin");
+    public static int Ticks;
+    public override void Load()
+    {
+        GameEvents.OnTick += ms => Ticks++;
+        throw new InvalidOperationException("thrown on purpose in a BepInEx plugin");
+    }
+}
+
+[BepInPlugin("railloader.test.healthy", "Healthy sibling", "1.0.0")]
+public class HealthyPlugin : BasePlugin
+{
+    public static int Ticks;
+    public override void Load() => GameEvents.OnTick += ms => Ticks++;
+}
+
+[BepInPlugin("railloader.test.tick", "Failing sibling", "1.0.0")]
+public class TickPlugin : BasePlugin
+{
+    public static int Ticks;
+    public override void Load() => GameEvents.OnTick += ms =>
+    {
+        Ticks++;
+        throw new InvalidOperationException("tick failure");
+    };
 }

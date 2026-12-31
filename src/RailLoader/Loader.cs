@@ -54,8 +54,8 @@ namespace RailLoader
             GameEvents.Install(harmony);
             if (!ModWindow.Unavailable) Step("The Mods entry in the main menu", () => MainMenuButton.Install(harmony, window));
             Step("Reading Mods", ReadMods);
-            Step("JSON patches", () => JsonPatches.Install(harmony, Mods));
             foreach (Mod m in Mods.Where(m => m.State == ModState.Loaded)) m.Load();
+            Step("JSON patches", () => JsonPatches.Install(harmony, Mods));
             Step("BepInEx plugins", BepInExBridge.Load);
             Step("VaultVox", StartVaultVox);
             LogFile.Info(Mods.Count(m => m.State == ModState.Loaded) + " of " + Mods.Count + " mods, " + BepInExBridge.Plugins.Count(p => p.Loaded) + " of " + BepInExBridge.Plugins.Count + " BepInEx plugins loaded");
@@ -100,8 +100,8 @@ namespace RailLoader
         }
 
         // Switches in the Mods window; read at the next start.
-        public static bool IsOff(string id) => Config.Get("off:" + id, false);
-        public static void SetOff(string id, bool off) => Config.Set("off:" + id, off);
+        public static bool IsOff(string id) => Config.Get(Config.SwitchKey(id), false);
+        public static void SetOff(string id, bool off) => Config.Set(Config.SwitchKey(id), off);
 
         // VaultVox (speech mod) also starts through underrail.exe.config, and there is only one: with ours in place we start it.
         private static void StartVaultVox()
@@ -118,7 +118,7 @@ namespace RailLoader
         {
             string dir = Path.Combine(Boot.GameDir, "Mods");
             Directory.CreateDirectory(dir);
-            Mods = Mod.Order(Directory.GetDirectories(dir).Where(d => File.Exists(Path.Combine(d, "mod.json"))).Select(Mod.Read).ToList());
+            Mods = Mod.Order(Directory.GetDirectories(dir).OrderBy(d => d, StringComparer.OrdinalIgnoreCase).Where(d => File.Exists(Path.Combine(d, "mod.json"))).Select(Mod.Read).ToList());
         }
 
         private static void Tick(bool active)
@@ -131,15 +131,15 @@ namespace RailLoader
         }
 
         // Mod code threw: find the mod by its assembly and disable it.
-        private static void OnFault(Assembly assembly, string where, Exception e)
+        private static void OnFault(Delegate handler, string where, Exception e)
         {
+            Assembly assembly = handler.Method.Module.Assembly;
             Mod mod = Mods.FirstOrDefault(m => m.Owns(assembly));
             if (mod != null) mod.Disable(where + ": " + e.Message, e);
             else
             {
-                // A BepInEx plugin using the SDK: its handlers go, or it would fail again every frame.
-                GameEvents.RemoveHandlers(a => a == assembly);
-                BepInExBridge.Fault(assembly, where, e);
+                GameEvents.RemoveHandlers(h => ReferenceEquals(h, handler));
+                BepInExBridge.Fault(handler.Method, where, e, handler);
             }
         }
     }

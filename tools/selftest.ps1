@@ -80,6 +80,7 @@ try {
     elseif ($Mods) { New-Item "$g\Mods" -ItemType Directory | Out-Null; Copy-Item "$Mods\*" "$g\Mods" -Recurse }
     else {
         Copy-Item "$build\test\Mods" $g -Recurse
+        [IO.File]::WriteAllText("$g\RailLoader\config.json", '{ "off:TEST.OFF": true, "off:BepInEx/railloader.test.off": true }')
         New-Item "$g\BepInEx" -ItemType Directory | Out-Null
         Copy-Item "$build\test\plugins" "$g\BepInEx" -Recurse
     }

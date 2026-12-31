@@ -60,6 +60,12 @@ namespace RailLoader.SDK
             return s;
         }
 
+        internal string SwitchKey(string id)
+        {
+            string key = "off:" + id;
+            return values.Keys.FirstOrDefault(k => k.Equals(key, StringComparison.OrdinalIgnoreCase)) ?? key;
+        }
+
         internal T Get<T>(string key, T def)
         {
             if (!values.TryGetValue(key, out object v) || v == null) return def;

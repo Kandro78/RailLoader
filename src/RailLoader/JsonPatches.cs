@@ -20,7 +20,8 @@ namespace RailLoader
             public Dictionary<string, object> Merchants; // of a new item: store -> how many
             public Dictionary<string, object> Values;
             public readonly List<string> Errors = new List<string>();
-            public bool Verified;
+            public bool Verified, Created;
+            public bool Active => Mod.State == ModState.Loaded;
             public string Status => Errors.Count > 0 ? Errors[0] : Verified ? string.Join(", ", (Base == null ? Values.Keys : new[] { "made from " + Base }.Concat(Values.Keys)).ToArray()) : "waiting for the game";
         }
 
@@ -52,7 +53,7 @@ namespace RailLoader
             foreach (Patch p in All.Where(p => p.Kind == "newItems"))
                 if (newItems.TryGetValue(Key(p.Target), out Patch other)) p.Errors.Add("the item already comes from " + other.Mod.Info.Name);
                 else newItems[Key(p.Target)] = p;
-            Item.Added = newItems.Values.Select(p => p.Target).ToList();
+            Item.Added = newItems.Values.Where(p => p.Active && p.Created).Select(p => p.Target);
             if (newItems.Values.Any(p => p.Merchants != null))
                 harmony.Patch(AccessTools.Method(typeof(p9), "a", new[] { typeof(eg) }), postfix: new HarmonyMethod(typeof(JsonPatches), nameof(Delivered)));
             LogFile.Info(All.Count + " JSON patches read");
@@ -102,7 +103,7 @@ namespace RailLoader
         // Once the main menu is up: load every patched record once, so a typo shows in the Mods window right away.
         public static void Verify()
         {
-            foreach (Patch p in All)
+            foreach (Patch p in All.Where(p => p.Active))
             {
                 try
                 {
@@ -128,6 +129,7 @@ namespace RailLoader
 
         private static void Apply(Patch p, Action<ICollection<string>> change)
         {
+            if (!p.Active) return;
             var errors = new List<string>();
             try { change(errors); }
             catch (Exception e) { errors.Add((e is TargetInvocationException && e.InnerException != null ? e.InnerException : e).Message); }
@@ -140,15 +142,16 @@ namespace RailLoader
 
         private static bool ItemLoading(string __0, ref bk3 __result)
         {
-            if (__0 == null || !newItems.TryGetValue(Key(__0), out Patch p)) return true;
+            if (__0 == null || !newItems.TryGetValue(Key(__0), out Patch p) || !p.Active) return true;
             bk3 item = null;
             Apply(p, errors =>
             {
                 if (File.Exists(d5x.a() + "\\" + p.Target + ".item")) throw new Exception("the game already has an item with this name");
-                if (newItems.ContainsKey(Key(p.Base))) throw new Exception("\"base\" must be an item of the game");
+                if (newItems.TryGetValue(Key(p.Base), out Patch parent) && parent.Active && !File.Exists(d5x.a() + "\\" + p.Base + ".item")) throw new Exception("\"base\" must be an item of the game");
                 bk3 from = ez2.b(p.Base, false) ?? throw new Exception("there is no item \"" + p.Base + "\"");
                 item = (bk3)SavedValues.Change(from, p.Values, errors);
             });
+            p.Created = item != null;
             __result = item;
             return item == null && File.Exists(d5x.a() + "\\" + p.Target + ".item"); // the game's own one stays
         }
@@ -159,7 +162,7 @@ namespace RailLoader
             if (__result == null || !(__0 is dvp merchant) || merchant.g() == null) return;
             foreach (Patch p in newItems.Values)
             {
-                if (p.Merchants == null || !p.Merchants.TryGetValue(merchant.g(), out object count)) continue;
+                if (!p.Active || !p.Created || p.Merchants == null || !p.Merchants.TryGetValue(merchant.g(), out object count)) continue;
                 string delivery = "railloader:" + Key(p.Target);
                 bool known = __0.ap8().Contains(delivery);
                 if (known && !__result.a && !__result.b) continue; // a: restock, b: another delivery clears the shelves
@@ -237,6 +240,7 @@ namespace RailLoader
                 {
                     var wanted = v.Value as Dictionary<string, object> ?? throw new FormatException("\"requirements\" must be an object { ... }");
                     foreach (var r in wanted) { Number(r.Key, r.Value, 0); if (!IsRequirement(r.Key)) p.Errors.Add("\"" + r.Key + "\" is no requirement (Level, AnyPsi, an attribute or a skill)"); }
+                    if (p.Errors.Count != 0) continue;
                     PatchOnce(harmony, AccessTools.DeclaredMethod(Declaring(feat.GetType(), t => AccessTools.DeclaredMethod(t, "j0") != null), "j0"), nameof(FeatRequirements));
                 }
                 else p.Errors.Add("\"" + v.Key + "\" is no value of a feat (" + string.Join(", ", featFlags.Keys) + ", requirements)");
@@ -261,13 +265,14 @@ namespace RailLoader
         {
             if (!feats.TryGetValue(__instance.GetType(), out List<Patch> list)) return;
             string property = getters[__originalMethod];
-            foreach (Patch p in list)
+            foreach (Patch p in list.Where(p => p.Active))
                 foreach (var v in p.Values)
                     if (featFlags.TryGetValue(v.Key, out string x) && x == property) __result = (bool)v.Value;
         }
 
         private static bool IsRequirement(string key) => key.Equals("Level", StringComparison.OrdinalIgnoreCase) || key.Equals("AnyPsi", StringComparison.OrdinalIgnoreCase)
-            || Enum.TryParse(key, true, out BaseAbility _) || Enum.TryParse(key, true, out Skill _);
+            || AbilityTypes.Keys.Any(a => a.ToString().Equals(key, StringComparison.OrdinalIgnoreCase))
+            || SkillTypes.Keys.Any(s => s.ToString().Equals(key, StringComparison.OrdinalIgnoreCase));
 
         private static readonly Dictionary<BaseAbility, Type> AbilityTypes = new Dictionary<BaseAbility, Type>
         {
@@ -284,7 +289,7 @@ namespace RailLoader
         {
             if (!feats.TryGetValue(__instance.GetType(), out List<Patch> list)) return;
             var result = new List<brl>(__result ?? new List<brl>());
-            foreach (Patch p in list)
+            foreach (Patch p in list.Where(p => p.Active))
             {
                 object o = p.Values.FirstOrDefault(v => v.Key.Equals("requirements", StringComparison.OrdinalIgnoreCase)).Value;
                 if (!(o is Dictionary<string, object> wanted)) continue;

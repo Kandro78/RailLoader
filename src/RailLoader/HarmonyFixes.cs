@@ -76,11 +76,12 @@ namespace RailLoader
                 if (feature.HookFailed(__1, e)) Loader.NextTick.Enqueue(() => feature.Harmony.UnpatchSelf()); // not now: this runs inside one of them
                 return false;
             }
-            if (Loader.Mods.Any(m => m.Owns(mod))) { Guard.Fault(mod, "Hook " + __1, e); return false; }
+            Mod owner = Loader.Mods.FirstOrDefault(m => m.Owns(mod));
+            if (owner != null) { owner.Disable("Hook " + __1 + ": " + e.Message, e); return false; }
             // These hooks stay on and may fail every frame: only the first error of each is written down.
             lock (hooks) if (!failed.Add(hook)) return false;
             if (mod == typeof(HarmonyFixes).Assembly || mod == typeof(Hooks).Assembly) LogFile.Error("RailLoader's own hook " + __1 + ": " + e);
-            else BepInExBridge.Fault(mod, "Hook " + __1, e);
+            else BepInExBridge.Fault(hook, "Hook " + __1, e);
             return false;
         }
     }

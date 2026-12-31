@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using BepInEx;
 using BepInEx.Bootstrap;
 using BepInEx.Logging;
@@ -15,16 +17,27 @@ namespace RailLoader
     // with the one HarmonyX RailLoader has loaded.
     internal static class BepInExBridge
     {
-        public sealed class Plugin { public string Id, Name, Version, File, Error; public bool Loaded, Off; }
+        public sealed class Plugin { public string Id, Name, Version, File, Error, TypeName; public bool Loaded, Off; }
         public static readonly List<Plugin> Plugins = new List<Plugin>();
 
         // For Loader.IsOff: a plugin may have the id of a mod.
         public static string PluginKey(string id) => "BepInEx/" + id;
 
-        // Code of a plugin threw after its start.
-        public static void Fault(System.Reflection.Assembly assembly, string where, Exception e)
+        private static readonly ConditionalWeakTable<Delegate, Plugin> owners = new ConditionalWeakTable<Delegate, Plugin>();
+
+        // A DLL can contain several plugins. Prefer the actual registration, then the declaring plugin type.
+        public static void Fault(MethodBase method, string where, Exception e, Delegate handler = null)
         {
-            Plugin p = assembly.IsDynamic ? null : Plugins.FirstOrDefault(x => x.File.Equals(assembly.Location, StringComparison.OrdinalIgnoreCase));
+            Assembly assembly = method.Module.Assembly;
+            Plugin p = null;
+            if (handler != null) owners.TryGetValue(handler, out p);
+            if (p == null && !assembly.IsDynamic)
+            {
+                var candidates = Plugins.Where(x => x.Loaded && x.File.Equals(assembly.Location, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (candidates.Count == 1) p = candidates[0];
+                for (Type t = method.DeclaringType; t != null && p == null; t = t.DeclaringType)
+                    p = candidates.FirstOrDefault(x => x.TypeName == t.FullName);
+            }
             if (p != null) p.Error = p.Error ?? where + ": " + e.Message;
             else Loader.Problem(assembly.GetName().Name + ": " + where + ": " + e.Message);
             LogFile.Write("ERROR", p?.Id ?? assembly.GetName().Name, where + ": " + e);
@@ -70,7 +83,7 @@ namespace RailLoader
                         if (!off) use.Add(p);
                     }
                     catch (Exception e) { error = e.Message; LogFile.Write("ERROR", p.Metadata.GUID, "Not loaded: " + error); }
-                    BepInExBridge.Plugins.Add(new Plugin { Off = off, Id = p.Metadata.GUID, Name = p.Metadata.Name, Version = p.Metadata.Version.ToString(), File = p.Location, Error = error });
+                    BepInExBridge.Plugins.Add(new Plugin { Off = off, TypeName = p.TypeName, Id = p.Metadata.GUID, Name = p.Metadata.Name, Version = p.Metadata.Version.ToString(), File = p.Location, Error = error });
                 }
                 return use;
             }
@@ -78,10 +91,13 @@ namespace RailLoader
             public override BasePlugin LoadPlugin(PluginInfo info, System.Reflection.Assembly assembly)
             {
                 Plugin p = BepInExBridge.Plugins.First(x => x.Id == info.Metadata.GUID && x.File == info.Location);
+                var before = GameEvents.Handlers().ToArray();
+                bool Added(Delegate h) => !before.Any(old => ReferenceEquals(old, h));
                 try
                 {
                     try { Loader.CheckControls(assembly); } catch (Exception e) { throw new Exception("made for another game version: " + e.Message, e); }
                     BasePlugin plugin = base.LoadPlugin(info, assembly);
+                    foreach (Delegate h in GameEvents.Handlers().Where(Added)) owners.GetValue(h, _ => p);
                     p.Loaded = true;
                     p.Error = null;
                     LogFile.Write("INFO ", p.Id, "Loaded BepInEx plugin " + p.Name + " " + p.Version);
@@ -89,6 +105,7 @@ namespace RailLoader
                 }
                 catch (Exception e)
                 {
+                    GameEvents.RemoveHandlers(Added);
                     Exception cause = e is System.Reflection.TargetInvocationException && e.InnerException != null ? e.InnerException : e;
                     p.Error = "starting: " + cause.Message;
                     LogFile.Write("ERROR", p.Id, "BepInEx plugin failed: " + cause);

@@ -346,6 +346,12 @@ public class SelfTest : TestMod
                 object info = AccessTools.Field(mod.GetType(), "Info").GetValue(mod);
                 states[((ModInfo)info).Id] = AccessTools.Field(mod.GetType(), "State").GetValue(mod).ToString();
             }
+            Equal("Failed", states["TEST.ZFIRST"]);
+            Equal("Failed", states["railloader"]);
+            Equal("Loaded", states["test.needsloader"]);
+            Equal("Failed", states["test.invalid"]);
+            Equal("Failed", states["test.needsbroken"]);
+            Equal("Off", states["test.off"]);
             Equal("Loaded", states["sample.mod"], "sample: ");
             Equal("Disabled", states["ThrowInLoad"], "ThrowInLoad: ");
             Equal("Disabled", states["ThrowInEvent"], "ThrowInEvent: ");
@@ -366,6 +372,19 @@ public class SelfTest : TestMod
             return Equal(1, (int)Static(t, "Calls"), "calls: ");
         });
         Then(0, () => { });
+        Check("plugin startup cleanup and shared DLL tick isolation", () =>
+        {
+            int Ticks(string type) => (int)Static(T("RailLoaderTest.BepInEx", type), "Ticks");
+            Equal(0, Ticks("BadPlugin"));
+            Equal(1, Ticks("TickPlugin"));
+            Need(Ticks("HealthyPlugin") > 1, "healthy sibling lost its callback");
+            var errors = new Dictionary<string, string>();
+            foreach (object p in (System.Collections.IEnumerable)Static(T("RailLoader", "RailLoader.BepInExBridge"), "Plugins"))
+                errors[(string)AccessTools.Field(p.GetType(), "Id").GetValue(p)] = (string)AccessTools.Field(p.GetType(), "Error").GetValue(p);
+            Need(errors["railloader.test.healthy"] == null && errors["railloader.test.good"] == null, "wrong plugin blamed");
+            Need(errors["railloader.test.tick"]?.Contains("tick failure") == true, "missing tick failure");
+            return Ticks("HealthyPlugin") + " healthy ticks";
+        });
         Check("BepInEx plugin, hook on a double method", () =>
         {
             Type wide = T("RailLoaderTest.BepInEx", "Wide");
@@ -396,6 +415,7 @@ public class SelfTest : TestMod
         Check("JSON patches on items", () =>
         {
             ItemDefinition coin = ItemDefinition.Get("currency\\StygianCoin"), scrap = ItemDefinition.Get("components\\scraps\\metalscraps");
+            Need(coin.Name != "From broken mod", "failed mod changed coin");
             Equal(0.0, coin.Weight, "coin weight ");
             Equal(0.5, scrap.Weight, "scrap weight ");
             Equal<double?>(5, scrap.BaseValue, "scrap value ");
@@ -411,7 +431,11 @@ public class SelfTest : TestMod
             Equal(77, (int)pistol.Definition.Fields()["magazine"], "magazine from the patched base ");
             Equal("Self-test item", old.Name, "the base stays: ");
             Need(pistol.Raw.GetType() == old.Raw.GetType(), "kind " + pistol.Raw.GetType().Name);
-            Need(Item.AllPaths().Contains(NewScrap) && Item.AllPaths().Contains("weapons\\glock17"), "not in AllPaths");
+            var paths = Item.AllPaths();
+            Equal(1, paths.Count(path => path.Equals(@"weapons\ak", StringComparison.OrdinalIgnoreCase)));
+            Equal(1, paths.Count(path => path == NewPistol));
+            Need(!paths.Contains(@"railloader.test\nobase") && !paths.Contains(@"railloader.test\chain"), "invalid new item listed");
+            Need(paths.Contains(NewScrap) && paths.Contains("weapons\\glock17"), "not in AllPaths");
             Equal("AK", ItemDefinition.Get("weapons\\ak").Name.Substring(0, 2), "the game's own item stays: ");
             return pistol.Name + ", code " + pistol.Definition.Code;
         });
@@ -438,7 +462,8 @@ public class SelfTest : TestMod
             foreach (object p in (System.Collections.IEnumerable)Static(T("RailLoader", "RailLoader.JsonPatches"), "All")) errors.AddRange((List<string>)AccessTools.Field(p.GetType(), "Errors").GetValue(p));
             Need(errors.Any(e => e.Contains("no\\such")) && errors.Any(e => e.Contains("wieght")), string.Join("; ", errors));
             foreach (string want in new[] { "no\\such\\base", "must be an item of the game", "already has an item", "nosuchstore" }) Need(errors.Any(e => e.Contains(want)), want + " missing in " + string.Join("; ", errors));
-            return Equal(7, errors.Count, string.Join("; ", errors) + ": ");
+            Need(errors.Any(e => e.Contains("99") && e.Contains("no requirement")), "numeric requirement accepted");
+            return Equal(8, errors.Count, string.Join("; ", errors) + ": ");
         });
         Check("hook problems are explained", () =>
         {

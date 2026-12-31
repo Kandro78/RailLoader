@@ -37,16 +37,20 @@ namespace RailLoader.SDK
             foreach (Action<T> h in handlers.GetInvocationList()) Guard.Run(h, () => h(args));
         }
 
-        private static T Without<T>(T handlers, Predicate<Assembly> mod) where T : class
+        internal static IEnumerable<Delegate> Handlers() =>
+            new Delegate[] { OnGameInitialized, OnSaveLoaded, OnBeforeSave, OnAreaLoaded, OnTick, OnHitCalculation, OnBarterValidate }
+                .Where(h => h != null).SelectMany(h => h.GetInvocationList());
+
+        private static T Without<T>(T handlers, Predicate<Delegate> mod) where T : class
         {
             Delegate all = handlers as Delegate;
             if (all == null) return null;
             foreach (Delegate h in all.GetInvocationList())
-                if (mod(h.Method.Module.Assembly)) all = Delegate.Remove(all, h);
+                if (mod(h)) all = Delegate.Remove(all, h);
             return all as T;
         }
 
-        internal static void RemoveHandlers(Predicate<Assembly> mod)
+        internal static void RemoveHandlers(Predicate<Delegate> mod)
         {
             OnGameInitialized = Without(OnGameInitialized, mod);
             OnSaveLoaded = Without(OnSaveLoaded, mod);

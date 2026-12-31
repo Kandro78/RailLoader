@@ -84,15 +84,22 @@ namespace RailLoader
             original = ModuleDefinition.ReadModule(Boot.Original, new ReaderParameters { AssemblyResolver = resolver });
         }
 
+        private static string Digest(string file)
+        {
+            using (var hash = System.Security.Cryptography.SHA256.Create())
+            using (var input = File.OpenRead(file))
+                return Convert.ToBase64String(hash.ComputeHash(input));
+        }
+
         // The corrected copy of a mod's DLL, beside it: some mods look for files next to their DLL.
         public static string ModFile(string file, string id)
         {
             if (Boot.Repaired == null) return file;
             string copy = file + "." + Path.GetFileName(Boot.Repaired);
-            DateTime date = File.GetLastWriteTimeUtc(file); // the copy gets the same one: an updated mod may well be older than the copy
-            if (File.Exists(copy) && File.GetLastWriteTimeUtc(copy) == date) return copy;
+            string stamp = copy + ".sha256", source = Digest(file);
+            if (File.Exists(copy) && File.Exists(stamp) && File.ReadAllText(stamp) == source + ":" + Digest(copy)) return copy;
             List<string> missing = Write(file, copy, null);
-            File.SetLastWriteTimeUtc(copy, date);
+            File.WriteAllText(stamp, source + ":" + Digest(copy));
             if (missing.Count > 0) LogFile.Write("WARN ", id, "Repaired for this game version, without " + string.Join(", ", missing));
             return copy;
         }
