@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Reflection;
+using System.Reflection.Emit;
 using HarmonyLib;
 using HarmonyLib.Public.Patching;
 using MonoMod.RuntimeDetour;
@@ -38,9 +40,9 @@ namespace RailLoader
             return false;
         }
 
-        private static readonly Dictionary<string, Assembly> hooks = new Dictionary<string, Assembly>();
-        private static readonly Dictionary<string, Hooks> features = new Dictionary<string, Hooks>();
-        private static readonly HashSet<string> failed = new HashSet<string>();
+        private static readonly Dictionary<string, MethodBase> hooks = new Dictionary<string, MethodBase>();
+        private static readonly Dictionary<MethodBase, Hooks> features = new Dictionary<MethodBase, Hooks>();
+        private static readonly HashSet<MethodBase> failed = new HashSet<MethodBase>();
 
         private static void WrapHooks(string __0, HarmonyMethod[] __1)
         {
@@ -50,18 +52,25 @@ namespace RailLoader
                     m.wrapTryCatch = true;
                     lock (hooks)
                     {
-                        hooks[m.method.FullDescription()] = m.method.Module.Assembly;
-                        if (Hooks.FeatureById.TryGetValue(__0, out Hooks feature)) features[m.method.FullDescription()] = feature;
+                        hooks[m.method.FullDescription()] = m.method;
+                        if (Hooks.FeatureById.TryGetValue(__0, out Hooks feature)) features[m.method] = feature;
                     }
                 }
         }
 
         private static bool HookThrew(object __0, string __1)
         {
-            Assembly mod;
-            Hooks feature;
-            lock (hooks) { if (!hooks.TryGetValue(__1, out mod)) return true; features.TryGetValue(__1, out feature); }
             Exception e = __0 as Exception ?? new Exception(Convert.ToString(__0));
+            MethodBase hook;
+            Hooks feature;
+            lock (hooks)
+            {
+                if (!hooks.TryGetValue(__1, out hook)) return true;
+                // Hooks of two mods may have the same full name: the stack tells which one threw.
+                hook = new StackTrace(e).GetFrames()?.Select(f => f.GetMethod()).FirstOrDefault(m => m != null && !(m is DynamicMethod) && m.FullDescription() == __1) ?? hook;
+                features.TryGetValue(hook, out feature);
+            }
+            Assembly mod = hook.Module.Assembly;
             if (feature != null)
             {
                 if (feature.HookFailed(__1, e)) Loader.NextTick.Enqueue(() => feature.Harmony.UnpatchSelf()); // not now: this runs inside one of them
@@ -69,7 +78,7 @@ namespace RailLoader
             }
             if (Loader.Mods.Any(m => m.Owns(mod))) { Guard.Fault(mod, "Hook " + __1, e); return false; }
             // These hooks stay on and may fail every frame: only the first error of each is written down.
-            lock (hooks) if (!failed.Add(__1)) return false;
+            lock (hooks) if (!failed.Add(hook)) return false;
             if (mod == typeof(HarmonyFixes).Assembly || mod == typeof(Hooks).Assembly) LogFile.Error("RailLoader's own hook " + __1 + ": " + e);
             else BepInExBridge.Fault(mod, "Hook " + __1, e);
             return false;

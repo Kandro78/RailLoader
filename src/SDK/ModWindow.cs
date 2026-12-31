@@ -37,14 +37,18 @@ namespace RailLoader.SDK
         /// otherwise the mod is switched off for the session.</summary>
         protected virtual bool OnError(Exception e) => false;
 
-        /// <summary>Opens the window on top of the current screen. False if the game shows no screen yet.</summary>
+        /// <summary>Opens the window on top of the current screen. False if the game shows no screen yet or
+        /// <see cref="Build"/> threw.</summary>
         public bool Open(string tab = null)
         {
             if (IsOpen) return true;
             euz screen = bpo.GetService<bcm>()?.aau();
             if (screen == null) return false;
-            core = new WindowCore(Title, TabRows, OnError, () => { opened.Remove(this); LastTab = core.OpenTab; OnClosed(); });
-            Build();
+            core = new WindowCore(Title, TabRows, OnError, () => { opened.Remove(this); LastTab = core.OpenTab; Guard.Run((Action)OnClosed, OnClosed); });
+            // Guarded here too: the Mods window can be the one that opens it.
+            bool built = false;
+            Guard.Run((Action)Build, () => { Build(); built = true; });
+            if (!built) return false;
             core.Show(screen, tab ?? LastTab);
             opened.Add(this);
             return true;

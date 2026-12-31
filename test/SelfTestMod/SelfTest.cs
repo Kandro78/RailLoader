@@ -42,6 +42,7 @@ public class SelfTest : TestMod
             RowsWindow(size[1] + "-");
         }
         ByMouse();
+        FaultyWindow();
         Then(500, () => { UiSizeTo(UiSize.Classic); });
         Then(2500, () => { });
         Windows("classic-");
@@ -187,6 +188,37 @@ public class SelfTest : TestMod
         }));
         Then(200, () => { ShowTab("mouse-", "Settings"); rows.On.Value = true; rows.Speed.Value = 150; });
         Then(400, () => { Check("counts what is on", () => All(Core).OfType<cvh>().Select(p => p.Text).First(t => t == "Settings (2)") + ", " + Shown<avo>("2 switched on").Text); Shot("mouse-rows-counted"); });
+    }
+
+    // Every callback of this window throws: the game draws on, and each error reaches OnError once.
+    private sealed class Faulty : ModWindow
+    {
+        public readonly List<string> Errors = new List<string>();
+        public Faulty() : base("Faulty") { }
+        protected override bool OnError(Exception e) { Errors.Add(e.Message); return true; }
+        private static T Throw<T>(string what) => throw new InvalidOperationException(what);
+        protected override void Build()
+        {
+            Tab("Faulty");
+            Toggle("Counted", () => false, v => { });
+            Count(() => Throw<bool>("count"));
+            Slider("Slider", 0, 10, 1, () => 5, v => { }, v => Throw<string>("format"));
+            Dropdown("Drop-down", new[] { 1, 2 }, v => Throw<string>("dropdown"), () => 1, v => { });
+            List("List", () => new[] { 1, 2 }, v => Throw<string>("list"), ("Act", v => Throw<int>("action")));
+        }
+    }
+
+    private readonly Faulty faulty = new Faulty();
+    private void FaultyWindow()
+    {
+        Then(200, () => { Need(faulty.Open(), "no screen"); looking = faulty; });
+        Click(() => Shown<dak>("Act"));
+        Then(500, () => Check("a window whose callbacks throw", () =>
+        {
+            Need(faulty.IsOpen, "closed");
+            return Equal("action,count,dropdown,format,list", string.Join(",", faulty.Errors.OrderBy(e => e, StringComparer.Ordinal)));
+        }));
+        Then(200, () => { faulty.Close(); looking = Mods; });
     }
 
     private static int featureCalls;

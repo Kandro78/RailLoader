@@ -175,7 +175,8 @@ namespace RailLoader.SDK
         public void Count(Func<bool> on)
         {
             if (!changed.TryGetValue(page, out var list)) changed[page] = list = new List<Func<bool>>();
-            list.Add(on);
+            var safe = Safe<object, bool>(on, _ => on(), false);
+            list.Add(() => safe(null));
         }
 
         private int ChangedOn(cvh p) => changed.TryGetValue(p, out var list) ? list.Count(on => on()) : 0;
@@ -265,6 +266,21 @@ namespace RailLoader.SDK
             try { call(); }
             catch (Exception e) when (handled(e)) { }
         });
+
+        // For mod code that also runs while the window draws, where nothing in the game catches an exception. After its
+        // first error the fallback stands in, or it would fail again every frame.
+        private Func<A, T> Safe<A, T>(Delegate owner, Func<A, T> call, T fallback)
+        {
+            bool failed = false;
+            return arg =>
+            {
+                T result = fallback;
+                if (failed) return result;
+                failed = true;
+                Run(owner, () => { result = call(arg); failed = false; });
+                return result;
+            };
+        }
 
         private void StyleButton(dak button)
         {
@@ -595,6 +611,7 @@ namespace RailLoader.SDK
         public void List(string text, Func<List<object>> items, Func<object, string> label, Action<object> picked, IList<KeyValuePair<string, Action<object>>> actions,
             Dictionary<string, int> pages, Delegate owner)
         {
+            label = Safe(owner, label, "?");
             var all = new List<object>();
             object selected = null;
             pages.TryGetValue(text, out int at);
@@ -621,7 +638,7 @@ namespace RailLoader.SDK
             avo caption = Row(text + "  10 / 10", combo, null, false);
             var rows = new List<euz>(lastRow);
             var buttons = new List<KeyValuePair<string, Action>> { new KeyValuePair<string, Action>("<", () => Step(-1)), new KeyValuePair<string, Action>(">", () => Step(1)) };
-            buttons.AddRange(actions.Select(a => new KeyValuePair<string, Action>(a.Key, () => { if (selected != null) a.Value(selected); })));
+            buttons.AddRange(actions.Select(a => new KeyValuePair<string, Action>(a.Key, () => { if (selected != null) Run(owner, () => a.Value(selected)); })));
             var arrows = new List<dak>();
             while (buttons.Count > 0)
             {
@@ -657,6 +674,7 @@ namespace RailLoader.SDK
 
         public void Slider(string text, int min, int max, int step, Func<int> get, Action<int> set, Func<int, string> format)
         {
+            format = Safe(format, format, "?");
             int valueWidth = Math.Max(classic ? 50 : skin.hu, Math.Max(TextWidth(font, format(min)), TextWidth(font, format(max))) + 6);
             avo value = Label(valueWidth);
             value.Location = new Point(10, lineOffset);
@@ -679,7 +697,7 @@ namespace RailLoader.SDK
 
         public void Dropdown(string text, List<object> options, Func<object, string> label, Func<object> get, Action<object> set, Delegate owner)
         {
-            aw9 combo = Combo(options, label);
+            aw9 combo = Combo(options, Safe(owner, label, "?"));
             bool updating = false;
             void Show()
             {

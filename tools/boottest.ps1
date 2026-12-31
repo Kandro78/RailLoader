@@ -24,7 +24,8 @@ Get-Content "$t\out.txt", "$t\err.txt"
 Get-Content "$t\RailLoader\RailLoader.log"
 $log = Get-Content "$t\RailLoader\RailLoader.log" -Raw
 foreach ($want in '[test.needsbroken] Not loaded: needs the mod "ThrowInLoad"', '[zz.samedll] Disabled for this session. starting: the assembly name "ThrowInHook" is already used',
-    '[ThrowInHook] Disabled for this session. Hook ', '[railloader.test.good] Hook static void GoodPlugin::Throws()', 'game 1.3.1.2,', '[test.needsmissing] Not loaded', '[BrokenJson] Not loaded', '[sample.mod] Loaded', '[test.adependent] Loaded') {
+    '[ThrowInHook] Disabled for this session. Hook ', '[ThrowInHookTwin] Loaded', '[railloader.test.good] Hook static void GoodPlugin::Throws()', 'game 1.3.1.2,', '[test.needsmissing] Not loaded', '[BrokenJson] Not loaded', '[sample.mod] Loaded', '[test.adependent] Loaded') {
     if (-not $log.Contains($want)) { "MISSING IN LOG: $want"; $bad = $true }
 }
+if ($log.Contains('[ThrowInHookTwin] Disabled')) { 'WRONG MOD DISABLED: the twin of ThrowInHook'; $bad = $true }
 if ($p.ExitCode -or $bad) { 'BOOT TEST FAILED'; exit 1 } else { 'BOOT TEST PASSED' }

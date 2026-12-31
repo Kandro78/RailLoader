@@ -1,7 +1,8 @@
 using System;
 using RailLoader.SDK;
 
-// Fault isolation: each build of this mod throws somewhere else.
+// Fault isolation: each build of this mod throws somewhere else. The twin's hook has the same full name as the throwing
+// one and works: it must stay on.
 public class ThrowingMod : RailMod
 {
     // The self-test calls Target() to run the hook, and reads the counts.
@@ -22,5 +23,9 @@ public class ThrowingMod : RailMod
 #endif
     }
 
+#if ThrowInHookTwin
+    private static void Bad(ref int __result) => __result = 7;
+#else
     private static void Bad(ref int __result) { Calls++; __result = 99; throw new InvalidOperationException("thrown on purpose in a hook"); }
+#endif
 }

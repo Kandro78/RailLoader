@@ -26,7 +26,7 @@ if ($Test) {
     if (Test-Path "$root\bin\test") { Remove-Item "$root\bin\test" -Recurse -Force }
     New-Item $mods, "$root\bin\test\plugins" -ItemType Directory -Force | Out-Null
     Copy-Item "$root\test\mods\*" $mods -Recurse
-    foreach ($where in 'ThrowInLoad', 'ThrowInEvent', 'ThrowInHook') {
+    foreach ($where in 'ThrowInLoad', 'ThrowInEvent', 'ThrowInHook', 'ThrowInHookTwin') {
         Build "$root\test\ThrowingMod\ThrowingMod.csproj" "$root\bin\obj\$where" "-p:Where=$where"
         Copy-Item "$root\bin\obj\$where\$where.dll" "$mods\$where"
     }
