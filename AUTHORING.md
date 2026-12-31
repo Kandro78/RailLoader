@@ -1,6 +1,6 @@
 # Writing mods for RailLoader
 
-This guide targets RailLoader 1.1.0 and Underrail 1.3.1.2 on Steam. Install RailLoader first. Paths below start in the Underrail folder unless stated otherwise.
+This guide targets RailLoader 1.1.1 and Underrail 1.3.1.2 on Steam. Install RailLoader first. Paths below start in the Underrail folder unless stated otherwise.
 
 The optional RailLoader Sample download includes a working mod in `Mods\SampleMod`. Its source is also in `Examples\SampleMod` in the repository. It changes hit chance and patches two items. The tutorial below builds a separate mod called `MyMod`.
 
@@ -16,7 +16,7 @@ Create `Mods\MyMod\mod.json`. For a JSON-only mod, omit the `assembly` line. For
   "author": "You",
   "description": "One or two sentences for the Mods window.",
   "assembly": "MyMod.dll",
-  "dependencies": { "railloader": "1.1.0" }
+  "dependencies": { "railloader": "1.1.1" }
 }
 ```
 
@@ -166,7 +166,7 @@ Assigning `Window = new MyWindow();` in `Load` replaces your automatic settings 
 - RailLoader calls `Build` each time the window opens and refreshes row values after clicks. Cache long lists if their contents never change.
 - Available rows include `Toggle`, `Slider`, `Dropdown`, `TextInput`, `Numbers`, `Button`, `Buttons`, `List`, `Text`, `Value`, `Note`, `Paragraph` and `Show`. Call `Tip` after the row it describes.
 
-The counter labels, automatic refresh fixes and stack checks below apply to builds from this source. The Nexus 1.1.0 download uses "switched on" for every counter, can leave controls stale and only applies the general store filter in `Buys`.
+RailLoader 1.1.1 fixes counter labels, automatic refresh and merchant stack checks.
 
 - `Show(setting, count: true)` counts settings that differ from their defaults. A default-on switch counts when turned off. The footer says "changed" for these settings and "Total" when mixed with custom counters. To count enabled switches, use `Show(setting)` followed by `Count(() => setting.Value)` for a boolean setting, as in the example. Choose one counting method per row.
 - Use `protected override int TabRows => 2;` for two rows of tabs. Call `WideLabels(pixels)` to give labels more room.
