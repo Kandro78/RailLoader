@@ -3,7 +3,7 @@
     <TargetFramework>net48</TargetFramework>
     <PlatformTarget>x86</PlatformTarget>
     <AssemblyName>SampleMod</AssemblyName>
-    <Version>1.1.1</Version>
+    <Version>1.1.2</Version>
     <DebugType>none</DebugType>
     <!-- Your Underrail folder with RailLoader installed. -->
     <GameDir Condition="'$(GameDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Underrail</GameDir>
