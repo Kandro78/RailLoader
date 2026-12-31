@@ -34,8 +34,16 @@ namespace RailLoader
                 "Works in the main menu and in the game. The main menu also has a Mods entry.");
             var harmony = new Harmony("railloader");
             HarmonyFixes.Apply(harmony);
-            Step("Checking the game version", CheckGame);
-            string warning = VersionWarning(InstalledGame());
+            if (Boot.Repaired != null)
+            {
+                string[] missing = File.ReadAllLines(Path.Combine(Boot.Repaired, "missing.txt"));
+                LogFile.Info("Repaired for this game version" + (missing.Length > 0 ? ", without " + string.Join(", ", missing) : ""));
+                Renames.Install(harmony, GameTypes.Assembly);
+                try { CheckControls(typeof(ModWindow).Assembly); }
+                catch (Exception e) { ModWindow.Unavailable = true; Problem("Mod windows are not available in this game version: " + e.Message); }
+            }
+            if (Boot.Repaired == null) Step("Checking the game version", CheckGame);
+            string warning = Boot.Repaired == null ? VersionWarning(InstalledGame()) : null;
             if (warning != null) Boot.Tell(warning);
             GameEvents.LoaderTick = Tick;
             GameEvents.LoaderInitialized = () =>
@@ -44,7 +52,7 @@ namespace RailLoader
                 JsonPatches.Verify();
             };
             GameEvents.Install(harmony);
-            Step("The Mods entry in the main menu", () => MainMenuButton.Install(harmony, window));
+            if (!ModWindow.Unavailable) Step("The Mods entry in the main menu", () => MainMenuButton.Install(harmony, window));
             Step("Reading Mods", ReadMods);
             Step("JSON patches", () => JsonPatches.Install(harmony, Mods));
             foreach (Mod m in Mods.Where(m => m.State == ModState.Loaded)) m.Load();
@@ -71,6 +79,16 @@ namespace RailLoader
             List<string> moved = GameTypes.Mismatches();
             if (moved.Count > 0)
                 Problem("The game version is " + InstalledGame() + ", this RailLoader is made for " + GameVersion + ": " + moved.Count + " game classes moved (" + string.Join(", ", moved.Take(5)) + "...). Update RailLoader; mods may fail until then.");
+        }
+
+        // After a repair. The game calls a window's methods every frame, outside of any try: one that doesn't fit this version would crash it.
+        public static void CheckControls(Assembly a)
+        {
+            if (Boot.Repaired == null) return;
+            foreach (Type t in a.GetTypes().Where(t => t.BaseType?.Assembly == GameTypes.Assembly && !t.ContainsGenericParameters))
+                foreach (MethodBase m in t.GetMethods(BindingFlags.DeclaredOnly | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).Cast<MethodBase>().Concat(t.GetConstructors(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)).Where(m => !m.IsAbstract && !m.ContainsGenericParameters))
+                    try { RuntimeHelpers.PrepareMethod(m.MethodHandle); }
+                    catch (Exception e) { throw new Exception(t.Name + "." + m.Name + " does not fit it (" + e.Message + ")", e); }
         }
 
         // Once per game version: the Mods window may be among the things that no longer work.

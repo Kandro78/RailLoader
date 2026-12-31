@@ -10,8 +10,8 @@ namespace RailLoader.SDK
     // the same name as methods of the same type (legal in IL), so the compiler only sees the method group.
     internal static class R
     {
-        private static readonly AccessTools.StructFieldRef<esj, int> esjW = AccessTools.StructFieldRefAccess<esj, int>("c");
-        private static readonly AccessTools.StructFieldRef<esj, int> esjH = AccessTools.StructFieldRefAccess<esj, int>("d");
+        private static readonly AccessTools.StructFieldRef<esj, int> esjW = AccessTools.StructFieldRefAccess<esj, int>(AccessTools.Field(typeof(esj), "c"));
+        private static readonly AccessTools.StructFieldRef<esj, int> esjH = AccessTools.StructFieldRefAccess<esj, int>(AccessTools.Field(typeof(esj), "d"));
 
         public static int W(esj s) => esjW(ref s);
         public static int H(esj s) => esjH(ref s);

@@ -118,12 +118,13 @@ namespace RailLoader
             {
                 foreach (string file in AssemblyFiles)
                 {
-                    Assembly a = Assembly.LoadFrom(file);
+                    Assembly a = Assembly.LoadFrom(Repair.ModFile(file, Info.Id));
                     // .NET hands out the DLL it already has when another one has the same assembly name.
                     if (!Owns(a)) throw new Exception("the assembly name \"" + a.GetName().Name + "\" is already used by " + a.Location);
                     Type[] types;
                     try { types = a.GetTypes(); }
                     catch (ReflectionTypeLoadException e) { throw new Exception(e.LoaderExceptions.FirstOrDefault()?.Message ?? e.Message, e); }
+                    try { Loader.CheckControls(a); } catch (Exception e) { throw new Exception("made for another game version: " + e.Message, e); }
                     List<Type> found = types.Where(t => !t.IsAbstract && typeof(RailMod).IsAssignableFrom(t)).ToList();
                     if (found.Count == 0) throw new Exception(Path.GetFileName(file) + " has no class derived from RailMod");
                     foreach (Type t in found)

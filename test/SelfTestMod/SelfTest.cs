@@ -91,7 +91,7 @@ public class SelfTest : TestMod
         Then(200, () => Point(Shown<avo>("Sample Mod")));
         Then(1500, () => Shot("mouse-tooltip"));
         Click(() => SwitchOf("Sample Mod"));
-        Then(400, () => { Check("switch a mod off", () => Shown<avo>("Off after a restart").Text + ", " + Equal(true, Off("sample.mod"), "stored ")); Shot("mouse-switch"); });
+        Then(800, () => { Check("the text beside the switch is not covered", () => ((System.Collections.IDictionary)AccessTools.Field(Core.GetType(), "tips").GetValue(Core)).Contains(SwitchOf("Sample Mod")) ? throw new Exception("tooltip on the checkbox") : "no tooltip"); Check("switch a mod off", () => Shown<avo>("Off after a restart").Text + ", " + Equal(true, Off("sample.mod"), "stored ")); Shot("mouse-switch"); });
         Click(() => SwitchOf("Sample Mod"));
         Then(400, () => Check("switch it on again", () => Shown<avo>("On, version 1.0.0").Text + ", " + Equal(false, Off("sample.mod"), "stored ")));
         Then(300, () => ShowTab("mouse-", "Settings"));

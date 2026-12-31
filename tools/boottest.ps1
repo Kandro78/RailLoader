@@ -1,9 +1,12 @@
 # Starts RailLoader without the game: Boot, Harmony isolation, mods, JSON reading and the BepInEx bridge, in a few seconds.
 # Run tools\build.ps1 -Test first. Needs no game lock.
+# -OldGame <underrail.exe of another version>: starts against that build instead, so RailLoader has to repair itself.
+# Needs TestTools in Local.props.
+param([string]$OldGame)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $g = & dotnet msbuild "$root\src\SDK\RailLoader.SDK.csproj" -getProperty:GameDir
-$t = "$root\bin\boottest"
+$t = "$root\bin\boottest$(if ($OldGame) { '-old' })"
 if (Test-Path $t) { Remove-Item $t -Recurse -Force }
 New-Item "$t\BepInEx" -ItemType Directory -Force | Out-Null
 Copy-Item "$root\bin\dist\*" $t -Recurse
@@ -17,6 +20,34 @@ Move-Item "$t\host.exe" "$t\underrail.exe"   # renamed afterwards: the assembly 
 [IO.File]::WriteAllText("$t\RailLoader\config.json", '{ "off:test.off": true, "off:BepInEx/railloader.test.off": true }')
 # Players get the DLLs from a browser download, and Windows marks those.
 Get-ChildItem "$t\RailLoader", "$t\Mods", "$t\BepInEx" -Recurse -Filter *.dll | ForEach-Object { Set-Content -LiteralPath $_.FullName -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3" }
+if ($OldGame) {
+    . "$(& dotnet msbuild "$root\src\SDK\RailLoader.SDK.csproj" -getProperty:TestTools)\start-hidden-desktop.ps1"
+    $build = [regex]::Match([IO.File]::ReadAllText("$root\src\RailLoader\Boot.cs"), 'GameBuild = "(.+?)"').Groups[1].Value
+    New-Item "$t\RailLoader\original" -ItemType Directory | Out-Null
+    Move-Item "$t\underrail.dll" "$t\RailLoader\original\$build.exe"
+    Copy-Item $OldGame "$t\underrail.dll"
+    # The second start uses what the first one made.
+    foreach ($run in 1, 2) {
+        $clock = [Diagnostics.Stopwatch]::StartNew(); $told = 0
+        $h = Start-HiddenProcess "$env:SystemRoot\System32\cmd.exe" -ArgumentList '/c', ".\underrail.exe repaired > out$run.txt 2>&1" -WorkingDirectory $t -NoClipGuard
+        try {
+            while (-not $h.Process.HasExited -and $clock.Elapsed.TotalSeconds -lt 120) {
+                Start-Sleep -Milliseconds 200
+                $box = Get-HiddenWindows $h | Where-Object Title -eq 'RailLoader' | Select-Object -First 1
+                if ($box) { $told++; "message: $((Get-HiddenWindowChildren $box.Handle | ForEach-Object Title) -join ' ')"; [void][HiddenDesktop]::PostMessage($box.Handle, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 1 }
+            }
+            if (-not $h.Process.HasExited) { 'TIMEOUT'; $bad = $true } elseif ($h.Process.ExitCode) { "exit code $($h.Process.ExitCode)"; $bad = $true }
+        }
+        finally { Close-HiddenDesktop $h }
+        "start $run took $([int]$clock.Elapsed.TotalSeconds) s"
+        if ($told -ne 2 - $run) { "$told messages at start $run"; $bad = $true }
+        Get-Content "$t\out$run.txt"
+    }
+    $log = @(Get-Content "$t\RailLoader\RailLoader.log" -Encoding UTF8); $log
+    if (-not ($log -match 'Repaired for this game version')) { 'NOT REPAIRED'; $bad = $true }
+    if ($log -match 'did not start|is not available|Problem') { 'PARTS DO NOT WORK'; $bad = $true }
+    if ($bad) { 'REPAIR TEST FAILED'; exit 1 } else { 'REPAIR TEST PASSED'; exit 0 }
+}
 $p = Start-Process "$t\underrail.exe" -WorkingDirectory $t -NoNewWindow -PassThru -RedirectStandardOutput "$t\out.txt" -RedirectStandardError "$t\err.txt"
 $null = $p.Handle
 if (-not $p.WaitForExit(40000)) { $p.Kill(); 'TIMEOUT' }

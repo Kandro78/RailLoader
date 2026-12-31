@@ -37,11 +37,15 @@ namespace RailLoader.SDK
         /// otherwise the mod is switched off for the session.</summary>
         protected virtual bool OnError(Exception e) => false;
 
-        /// <summary>Opens the window on top of the current screen. False if the game shows no screen yet or
-        /// <see cref="Build"/> threw.</summary>
+        /// Set after a game update whose windows work differently.
+        internal static bool Unavailable;
+
+        /// <summary>Opens the window on top of the current screen. False if the game shows no screen yet,
+        /// <see cref="Build"/> threw, or windows don't work in a game version newer than this RailLoader.</summary>
         public bool Open(string tab = null)
         {
             if (IsOpen) return true;
+            if (Unavailable) return false;
             euz screen = bpo.GetService<bcm>()?.aau();
             if (screen == null) return false;
             core = new WindowCore(Title, TabRows, OnError, () => { opened.Remove(this); LastTab = core.OpenTab; Guard.Run((Action)OnClosed, OnClosed); });

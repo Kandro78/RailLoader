@@ -19,6 +19,9 @@ namespace RailLoader.SDK
         /// <summary>The game's assembly.</summary>
         public static Assembly Assembly => typeof(tb).Assembly;
 
+        /// Replaced after a game update that changed the names.
+        internal static Func<string, Type> ClassByName = name => Assembly.GetType(name, false);
+
         /// <summary>All readable names.</summary>
         public static IEnumerable<string> Names { get { Load(); return table.Keys; } }
 
@@ -28,7 +31,7 @@ namespace RailLoader.SDK
             Load();
             if (!table.TryGetValue(name, out Entry e)) return null;
             if (e.Code.Length > 0) return byCode.TryGetValue(e.Code, out Type t) ? t : null;
-            return Assembly.GetType(e.Class, false);
+            return ClassByName(e.Class);
         }
 
         /// <summary>Like <see cref="Find"/>, but throws a message that names the missing class.</summary>

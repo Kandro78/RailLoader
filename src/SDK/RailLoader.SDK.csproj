@@ -13,5 +13,6 @@
     <Reference Include="System.Web.Extensions" />
     <EmbeddedResource Include="GameTypes.txt" LogicalName="GameTypes.txt" />
     <InternalsVisibleTo Include="RailLoader" />
+    <InternalsVisibleTo Include="RailLoader.Repaired" />
   </ItemGroup>
 </Project>

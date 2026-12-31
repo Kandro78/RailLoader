@@ -574,7 +574,7 @@ namespace RailLoader.SDK
                 refreshers.Add(() => Run(state, () => beside.Text = Fit(font, state() ?? "", R.W(beside.Size) - 1)));
             }
             Row(text, box, beside, beside == null);
-            if (beside != null) lastRow.Add(beside);
+            if (beside != null) { lastRow.Add(beside); lastRow.Remove(box); } // a tooltip on the box would cover the text beside it
         }
 
         public void Button(string text, string caption, Action click)

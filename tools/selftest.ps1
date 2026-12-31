@@ -7,11 +7,13 @@
 # -VaultVox <folder>: also installs an extracted VaultVox (Nexus: underrailexpedition/mods/39) and checks that both work.
 # -Mods <folder>: tests other mods: installs the mods in that folder instead of RailLoader's test mods. One of them has to
 # drive the game (derive it from test\SelfTestMod\TestMod.cs). Any warning or error in the log is a failure then.
-param([switch]$Steam, [string]$VaultVox, [string]$Mods, [int]$Timeout = 300, [int]$WaitLock = 120)
+# -OldGame <folder>: starts another version of the game from that folder instead, as after an update: RailLoader has to repair
+# itself. Goes as far as the main menu. That version uses the same saves folder, which is backed up and restored as always.
+param([switch]$Steam, [string]$OldGame, [string]$VaultVox, [string]$Mods, [int]$Timeout = 300, [int]$WaitLock = 120)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $props = (& dotnet msbuild "$root\src\SDK\RailLoader.SDK.csproj" -getProperty:GameDir -getProperty:TestTools | ConvertFrom-Json).Properties
-$g = $props.GameDir
+$g = if ($OldGame) { $OldGame } else { $props.GameDir }
 $docs = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'My Games\Underrail'
 $bak = "$root\bin\selftest-backup"
 $shots = "$root\bin\shots"
@@ -69,7 +71,13 @@ try {
         return
     }
     Copy-Item "$build\dist\*" $g -Recurse
-    if ($Mods) { New-Item "$g\Mods" -ItemType Directory | Out-Null; Copy-Item "$Mods\*" "$g\Mods" -Recurse }
+    if ($OldGame) {
+        New-Item "$g\Mods", "$g\RailLoader\original" -ItemType Directory | Out-Null
+        Copy-Item "$build\test\Mods\SampleMod" "$g\Mods" -Recurse
+        $id = [regex]::Match([IO.File]::ReadAllText("$root\src\RailLoader\Boot.cs"), 'GameBuild = "(.+?)"').Groups[1].Value
+        Copy-Item "$($props.GameDir)\underrail.exe" "$g\RailLoader\original\$id.exe"
+    }
+    elseif ($Mods) { New-Item "$g\Mods" -ItemType Directory | Out-Null; Copy-Item "$Mods\*" "$g\Mods" -Recurse }
     else {
         Copy-Item "$build\test\Mods" $g -Recurse
         New-Item "$g\BepInEx" -ItemType Directory | Out-Null
@@ -88,6 +96,28 @@ try {
     if ($hidden) { $game = Start-HiddenSteamGame "$g\underrail.exe" '250520' -Dxvk 'x32' }
     else { $game = Start-Process "$g\underrail.exe" -WorkingDirectory $g -PassThru }
     $log = "$g\RailLoader\RailLoader.log"
+    if ($OldGame) {
+        $end = (Get-Date).AddSeconds(150); $told = 0
+        while ((Get-Date) -lt $end -and -not ((Test-Path $log) -and (Select-String $log -Pattern 'Main menu after' -Quiet)) -and (Get-HiddenJobPids $game)) {
+            Start-Sleep -Milliseconds 500
+            $box = Get-HiddenWindows $game | Where-Object Title -eq 'RailLoader' | Select-Object -First 1
+            if ($box) { $told++; "message: $((Get-HiddenWindowChildren $box.Handle | ForEach-Object Title) -join ' ')"; [void][HiddenDesktop]::PostMessage($box.Handle, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 1 }
+        }
+        Start-Sleep 10 # frames for the mods
+        $lines = @(Get-Content $log -Encoding UTF8 -ErrorAction SilentlyContinue); $lines
+        $checks = [ordered]@{
+            'told the player once' = $told -eq 1
+            'repaired' = [bool]($lines -match 'Repaired for this game version')
+            'main menu reached' = [bool]($lines -match 'Main menu after')
+            'sample mod loaded' = [bool]($lines -match 'Loaded Sample Mod')
+            'still running' = [bool](Get-HiddenJobPids $game)
+            'no errors except for the windows' = -not ($lines -match ' ERROR ' -notmatch 'Mod windows are not available|Narrow buttons')
+        }
+        $checks.GetEnumerator() | ForEach-Object { "$(if ($_.Value) { 'PASS' } else { 'FAIL' }) $($_.Key)" }
+        Get-ChildItem $g -Filter 'CrashLog*' | Where-Object { $files -notmatch [regex]::Escape($_.FullName) } | ForEach-Object { "CRASH LOG $($_.Name)"; Get-Content $_.FullName; Remove-Item $_.FullName; $checks['crash'] = $false }
+        $ok = $checks.Values -notcontains $false
+        return
+    }
     $end = (Get-Date).AddSeconds($Timeout); $done = $false; $seen = 0
     while ((Get-Date) -lt $end -and -not $done) {
         Start-Sleep -Milliseconds 500
@@ -138,6 +168,6 @@ finally {
         }
     }
     finally { if ($locked) { Exit-GameLock } }
-    if ($Steam) { if ($ok) { 'RESULT: all checks passed' } else { 'RESULT: FAILED'; exit 1 } }
+    if ($Steam -or $OldGame) { if ($ok) { 'RESULT: all checks passed' } else { 'RESULT: FAILED'; exit 1 } }
 }
 if ($ok) { 'RESULT: all checks passed' } else { 'RESULT: FAILED'; exit 1 }

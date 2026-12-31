@@ -62,6 +62,7 @@ namespace RailLoader
                 foreach (PluginInfo p in found)
                 {
                     bool off = Loader.IsOff(PluginKey(p.Metadata.GUID));
+                    if (!off && Boot.Repaired != null) AccessTools.PropertySetter(typeof(PluginInfo), nameof(PluginInfo.Location)).Invoke(p, new object[] { Repair.ModFile(p.Location, p.Metadata.GUID) });
                     BepInExBridge.Plugins.Add(new Plugin { Off = off, Id = p.Metadata.GUID, Name = p.Metadata.Name, Version = p.Metadata.Version.ToString(), File = p.Location, Error = off ? null : "not started (see BepInEx\\LogOutput.log)" });
                 }
                 return found.Where(p => !Loader.IsOff(PluginKey(p.Metadata.GUID))).ToList();
@@ -72,6 +73,7 @@ namespace RailLoader
                 Plugin p = BepInExBridge.Plugins.First(x => x.Id == info.Metadata.GUID && x.File == info.Location);
                 try
                 {
+                    try { Loader.CheckControls(assembly); } catch (Exception e) { throw new Exception("made for another game version: " + e.Message, e); }
                     BasePlugin plugin = base.LoadPlugin(info, assembly);
                     p.Loaded = true;
                     p.Error = null;

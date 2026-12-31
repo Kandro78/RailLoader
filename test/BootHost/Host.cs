@@ -7,9 +7,33 @@ using System.Reflection;
 // tools\boottest.ps1 names this underrail.exe and puts the real game assembly beside it as underrail.dll.
 internal static class Host
 {
-    private static int Main()
+    // After a game update: every method of the repaired DLLs must compile against the installed build.
+    private static int Repaired()
+    {
+        int all = 0, bad = 0;
+        foreach (Assembly a in AppDomain.CurrentDomain.GetAssemblies().Where(a => new[] { "RailLoader.Repaired", "RailLoader.SDK", "SampleMod" }.Contains(a.GetName().Name)))
+        {
+            Console.WriteLine("checking " + a.Location);
+            Type[] types;
+            try { types = a.GetTypes(); } catch (ReflectionTypeLoadException e) { foreach (Exception x in e.LoaderExceptions.Take(5)) Console.WriteLine("TYPE " + x.Message); bad++; types = e.Types.Where(t => t != null).ToArray(); }
+            foreach (Type t in types.Where(t => !t.ContainsGenericParameters))
+                foreach (MethodBase m in t.GetMethods((BindingFlags)62).Cast<MethodBase>().Concat(t.GetConstructors((BindingFlags)62)).Where(m => !m.IsAbstract && !m.ContainsGenericParameters))
+                {
+                    all++;
+                    try { System.Runtime.CompilerServices.RuntimeHelpers.PrepareMethod(m.MethodHandle); }
+                    catch (Exception e) { bad++; Console.WriteLine("DOES NOT COMPILE " + t + "." + m.Name + ": " + e.Message); }
+                }
+        }
+        Type names = AppDomain.CurrentDomain.GetAssemblies().First(a => a.GetName().Name == "RailLoader.SDK").GetType("RailLoader.SDK.GameTypes");
+        string[] missing = ((System.Collections.Generic.IEnumerable<string>)names.GetProperty("Names").GetValue(null, null)).Where(n => names.GetMethod("Find").Invoke(null, new object[] { n }) == null).ToArray();
+        Console.WriteLine("repaired: " + all + " methods, " + bad + " bad, game class names not found: " + missing.Length + " " + string.Join(" ", missing));
+        return all > 500 && bad <= 10 && missing.Length == 0 ? 0 : 1; // the few that have no match may fail
+    }
+
+    private static int Main(string[] args)
     {
         Assembly.Load("underrail");
+        if (args.Length > 0) return Repaired();
         foreach (string dll in new[] { "0Harmony", "BepInEx.Core", "RailLoader.SDK" })
             Console.WriteLine(dll + ": " + string.Join(" + ", AppDomain.CurrentDomain.GetAssemblies().Where(a => a.GetName().Name == dll).Select(a => a.GetName().Version + " " + a.Location)));
         Assembly plugin = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == "RailLoaderTest.BepInEx");
