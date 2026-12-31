@@ -1,0 +1,1 @@
+{ "id": "test.needsoff", "name": "Needs a switched off mod", "dependencies": { "test.off": "" } }

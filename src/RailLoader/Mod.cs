@@ -7,7 +7,7 @@ using RailLoader.SDK;
 
 namespace RailLoader
 {
-    internal enum ModState { Loaded, Disabled, Failed }
+    internal enum ModState { Loaded, Disabled, Failed, Off }
 
     // One folder under Mods\.
     internal sealed class Mod
@@ -49,7 +49,8 @@ namespace RailLoader
                     mod.AssemblyFiles = new[] { file };
                 }
             }
-            catch (Exception e) { mod.Fail("mod.json: " + e.Message); }
+            catch (Exception e) { if (!Loader.IsOff(mod.Info.Id)) mod.Fail("mod.json: " + e.Message); }
+            if (Loader.IsOff(mod.Info.Id)) mod.State = ModState.Off;
             return mod;
         }
 
@@ -60,12 +61,15 @@ namespace RailLoader
             LogFile.Write("ERROR", Info.Id, "Not loaded: " + error);
         }
 
-        // Dependencies first, otherwise by id. A missing, too old, failed or circular dependency fails the mod.
+        public const string LoaderId = "railloader"; // as a dependency: the oldest RailLoader that will do
+
+        // Dependencies first, otherwise by id. A missing, too old, failed, switched off or circular dependency fails the mod.
         public static List<Mod> Order(List<Mod> mods)
         {
             var byId = new Dictionary<string, Mod>(StringComparer.OrdinalIgnoreCase);
             foreach (Mod m in mods.OrderBy(m => m.Info.Id, StringComparer.OrdinalIgnoreCase))
-                if (byId.TryGetValue(m.Info.Id, out Mod first)) m.Fail("the id \"" + m.Info.Id + "\" is already used by the folder " + Path.GetFileName(first.Info.Folder));
+                if (m.Info.Id.Equals(LoaderId, StringComparison.OrdinalIgnoreCase)) m.Fail("the id \"" + LoaderId + "\" belongs to RailLoader itself");
+                else if (byId.TryGetValue(m.Info.Id, out Mod first)) m.Fail("the id \"" + m.Info.Id + "\" is already used by the folder " + Path.GetFileName(first.Info.Folder));
                 else byId[m.Info.Id] = m;
             var ordered = new List<Mod>();
             var open = new HashSet<Mod>();
@@ -75,11 +79,17 @@ namespace RailLoader
                 open.Add(m);
                 foreach (var d in m.Info.Dependencies)
                 {
-                    if (!byId.TryGetValue(d.Key, out Mod other)) { if (m.State != ModState.Failed) m.Fail("needs the mod \"" + d.Key + "\", which is not installed"); continue; }
-                    if (open.Contains(other)) { if (m.State != ModState.Failed) m.Fail("circular dependency with \"" + d.Key + "\""); continue; }
+                    if (d.Key.Equals(LoaderId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (m.State == ModState.Loaded && Version(Loader.Version) < Version(d.Value)) m.Fail("needs RailLoader " + d.Value + " or newer, installed is " + Loader.Version);
+                        continue;
+                    }
+                    if (!byId.TryGetValue(d.Key, out Mod other)) { if (m.State == ModState.Loaded) m.Fail("needs the mod \"" + d.Key + "\", which is not installed"); continue; }
+                    if (open.Contains(other)) { if (m.State == ModState.Loaded) m.Fail("circular dependency with \"" + d.Key + "\""); continue; }
                     Visit(other);
-                    if (m.State == ModState.Failed) continue;
-                    if (other.State == ModState.Failed) m.Fail("needs the mod \"" + d.Key + "\", which did not load");
+                    if (m.State != ModState.Loaded) continue;
+                    if (other.State == ModState.Off) m.Fail("needs the mod \"" + d.Key + "\", which is switched off");
+                    else if (other.State == ModState.Failed) m.Fail("needs the mod \"" + d.Key + "\", which did not load");
                     else if (Version(other.Info.Version) < Version(d.Value)) m.Fail("needs \"" + d.Key + "\" " + d.Value + " or newer, installed is " + other.Info.Version);
                 }
                 open.Remove(m);

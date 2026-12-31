@@ -15,8 +15,11 @@ namespace RailLoader
     // with the one HarmonyX RailLoader has loaded.
     internal static class BepInExBridge
     {
-        public sealed class Plugin { public string Id, Name, Version, File, Error; public bool Loaded; }
+        public sealed class Plugin { public string Id, Name, Version, File, Error; public bool Loaded, Off; }
         public static readonly List<Plugin> Plugins = new List<Plugin>();
+
+        // For Loader.IsOff: a plugin may have the id of a mod.
+        public static string PluginKey(string id) => "BepInEx/" + id;
 
         // Code of a plugin threw after its start.
         public static void Fault(System.Reflection.Assembly assembly, string where, Exception e)
@@ -57,8 +60,11 @@ namespace RailLoader
             {
                 IList<PluginInfo> found = base.DiscoverPlugins();
                 foreach (PluginInfo p in found)
-                    BepInExBridge.Plugins.Add(new Plugin { Id = p.Metadata.GUID, Name = p.Metadata.Name, Version = p.Metadata.Version.ToString(), File = p.Location, Error = "not started (see BepInEx\\LogOutput.log)" });
-                return found;
+                {
+                    bool off = Loader.IsOff(PluginKey(p.Metadata.GUID));
+                    BepInExBridge.Plugins.Add(new Plugin { Off = off, Id = p.Metadata.GUID, Name = p.Metadata.Name, Version = p.Metadata.Version.ToString(), File = p.Location, Error = off ? null : "not started (see BepInEx\\LogOutput.log)" });
+                }
+                return found.Where(p => !Loader.IsOff(PluginKey(p.Metadata.GUID))).ToList();
             }
 
             public override BasePlugin LoadPlugin(PluginInfo info, System.Reflection.Assembly assembly)

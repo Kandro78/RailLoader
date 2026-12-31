@@ -5,7 +5,7 @@ A mod loader and C# SDK for Underrail 1.3.1.2 (Steam). Start the game with Steam
 - C# mods in `Mods\<name>\`, with dependencies, settings and a log
 - JSON patches for items, characters and feats, no code needed
 - BepInEx 6 plugins (.NET Framework) in `BepInEx\plugins\`
-- A Mods window in the main menu and on F7: what is loaded, each mod's settings, and what went wrong
+- A Mods window in the main menu and on F7: what is loaded, a switch for each mod, its settings, and what went wrong
 - Errors in mods are caught and the game goes on: a RailLoader mod is switched off for the session, a BepInEx plugin is named in the Mods window
 
 ## Install

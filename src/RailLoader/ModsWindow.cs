@@ -21,8 +21,8 @@ namespace RailLoader
             foreach (Mod m in Loader.Mods)
             {
                 Mod mod = m;
-                Value(mod.Info.Name, () => (mod.State == ModState.Loaded ? (mod.OffFeatures.Any() ? "Partly on" : "On") : mod.State == ModState.Disabled ? "Disabled" : "Not loaded")
-                    + (mod.Info.Version.Length > 0 ? ", version " + mod.Info.Version : ""), mod.State != ModState.Loaded || mod.OffFeatures.Any());
+                Switch(mod.Info.Name, mod.Info.Id, mod.State == ModState.Off, () => (mod.State == ModState.Loaded ? (mod.OffFeatures.Any() ? "Partly on" : "On") : mod.State == ModState.Disabled ? "Disabled" : mod.State == ModState.Off ? "Off" : "Not loaded")
+                    + (mod.Info.Version.Length > 0 ? ", version " + mod.Info.Version : ""), mod.State == ModState.Disabled || mod.State == ModState.Failed || mod.OffFeatures.Any());
                 Tip(() => string.Join("\n", new[] { mod.Info.Description, mod.Info.Author.Length > 0 ? "By " + mod.Info.Author : "",
                     mod.Error, "Folder: Mods\\" + System.IO.Path.GetFileName(mod.Info.Folder) }.Where(s => !string.IsNullOrEmpty(s))));
             }
@@ -31,7 +31,7 @@ namespace RailLoader
                 Header("BepInEx plugins");
                 foreach (BepInExBridge.Plugin p in BepInExBridge.Plugins)
                 {
-                    Value(p.Name, () => (!p.Loaded ? "Not loaded" : p.Error == null ? "On" : "Has errors") + ", version " + p.Version, p.Error != null);
+                    Switch(p.Name, BepInExBridge.PluginKey(p.Id), p.Off, () => (p.Off ? "Off" : !p.Loaded ? "Not loaded" : p.Error == null ? "On" : "Has errors") + ", version " + p.Version, p.Error != null);
                     Tip((p.Error == null ? "" : p.Error + "\n") + p.Id + "\nFile: " + System.IO.Path.GetFileName(p.File));
                 }
             }
@@ -54,7 +54,7 @@ namespace RailLoader
                 }
             }
 
-            List<string> problems = Loader.Mods.Where(m => m.State != ModState.Loaded).Select(m => m.Info.Name + ": " + m.Error)
+            List<string> problems = Loader.Mods.Where(m => m.State == ModState.Disabled || m.State == ModState.Failed).Select(m => m.Info.Name + ": " + m.Error)
                 .Concat(Loader.Mods.Where(m => m.State == ModState.Loaded).SelectMany(m => m.OffFeatures.Select(f => m.Info.Name + ", \"" + f.Name + "\" is off: " + f.Error)))
                 .Concat(BepInExBridge.Plugins.Where(p => p.Error != null).Select(p => p.Name + ": " + p.Error))
                 .Concat(JsonPatches.All.SelectMany(p => p.Errors.Select(e => p.Mod.Info.Name + ", " + p.File + ": " + e)))
@@ -64,6 +64,10 @@ namespace RailLoader
             Note("Details are in RailLoader\\RailLoader.log.");
             foreach (string p in problems) Paragraph(p);
         }
+
+        // The checkbox says what the next start does, the text beside it what is running now.
+        private void Switch(string name, string id, bool offNow, Func<string> state, bool highlight) =>
+            Toggle(name, () => !Loader.IsOff(id), on => Loader.SetOff(id, !on), () => Loader.IsOff(id) == offNow ? state() : offNow ? "On after a restart" : "Off after a restart", highlight);
 
         private static string JsonText(object v) => v is Dictionary<string, object> d ? string.Join(", ", d.Select(x => x.Key + " " + x.Value)) : Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture);
 

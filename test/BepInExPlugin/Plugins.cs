@@ -24,6 +24,12 @@ public class GoodPlugin : BasePlugin
 
 public class Wide { [MethodImpl(MethodImplOptions.NoInlining)] public double Half(int x) => x / 2.0; [MethodImpl(MethodImplOptions.NoInlining)] public int Twice(int x) => x * 2; }
 
+[BepInPlugin("railloader.test.off", "BepInEx Switched Off", "0.1.0")]
+public class OffPlugin : BasePlugin
+{
+    public override void Load() => throw new InvalidOperationException("must not start: it is switched off");
+}
+
 [BepInPlugin("railloader.test.bad", "BepInEx Broken Plugin", "0.1.0")]
 public class BadPlugin : BasePlugin
 {

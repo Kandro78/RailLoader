@@ -1,0 +1,1 @@
+{ "id": "test.needsnewer", "name": "Needs a newer RailLoader", "dependencies": { "railloader": "99.0" } }

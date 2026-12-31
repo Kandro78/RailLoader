@@ -80,6 +80,8 @@ namespace RailLoader.SDK
         protected void Paragraph(string text) => core.Paragraph(text);
         protected void Separator() => core.Separator();
         protected void Toggle(string label, Func<bool> get, Action<bool> set) => core.Toggle(label, get, set);
+        /// With a text beside the checkbox.
+        internal void Toggle(string label, Func<bool> get, Action<bool> set, Func<string> state, bool highlight) => core.Toggle(label, get, set, state, highlight);
         protected void Button(string label, string caption, Action click) => core.Button(label, caption, click);
         /// <summary>Up to three buttons beside each other, e.g. ("-1", ...), ("+1", ...).</summary>
         protected void Buttons(string label, params (string Caption, Action Click)[] buttons) => Buttons(() => label, buttons);

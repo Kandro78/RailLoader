@@ -68,6 +68,9 @@ public class SelfTest : TestMod
     // ---- the player's way: mouse only ----
 
     private static euz MenuEntry(string text) => All(bpo.GetServiceOrThrow<bcm>().aau()).OfType<zt>().First(z => z.Text == text);
+    // The checkbox in the row of this label.
+    private static euz SwitchOf(string mod) { euz label = Shown<avo>(mod); return All(Core).OfType<cao>().Where(ShownNow).Where(c => c.at().X > label.at().X).OrderBy(c => Math.Abs(Box(c).Center.Y - Box(label).Center.Y)).ThenBy(c => c.at().X).First(); }
+    private static bool Off(string id) => (bool)AccessTools.Method(T("RailLoader", "RailLoader.Loader"), "IsOff").Invoke(null, new object[] { id });
     private static aw9 KeyList => All(Core).OfType<aw9>().First(ShownNow);
 
     private void MenuFits() => Check("main menu fits the screen", () =>
@@ -87,6 +90,10 @@ public class SelfTest : TestMod
         Then(300, () => ShowTab("mouse-", "Mods"));
         Then(200, () => Point(Shown<avo>("Sample Mod")));
         Then(1500, () => Shot("mouse-tooltip"));
+        Click(() => SwitchOf("Sample Mod"));
+        Then(400, () => { Check("switch a mod off", () => Shown<avo>("Off after a restart").Text + ", " + Equal(true, Off("sample.mod"), "stored ")); Shot("mouse-switch"); });
+        Click(() => SwitchOf("Sample Mod"));
+        Then(400, () => Check("switch it on again", () => Shown<avo>("On, version 1.0.0").Text + ", " + Equal(false, Off("sample.mod"), "stored ")));
         Then(300, () => ShowTab("mouse-", "Settings"));
         Click(() => KeyList);
         Then(800, () => { Check("drop-down opens", () => { Equal(9, KeyList.Controls.OfType<zt>().Count(), "entries: "); return "9 entries"; }); Shot("mouse-dropdown"); });

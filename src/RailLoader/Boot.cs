@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace RailLoader
 {
@@ -50,10 +51,15 @@ namespace RailLoader
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static void Start() => Loader.Start();
 
-        // Without RailLoader the game still runs, so the reason goes to a file and the start goes on.
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int MessageBoxW(IntPtr owner, string text, string caption, uint type);
+        // Warning sign, in front of other windows. The game waits until it is closed.
+        internal static void Tell(string text) => MessageBoxW(IntPtr.Zero, text, "RailLoader", 0x30 | 0x10000 | 0x40000);
+
+        // Without RailLoader the game still runs, so the player is told, the reason goes to a file and the start goes on.
         private static void Crash(Exception e)
         {
             try { File.AppendAllText(Path.Combine(Home, "RailLoader.log"), "ERROR RailLoader did not start: " + e + Environment.NewLine); } catch { }
+            if (started) try { Tell("RailLoader could not start, so the game runs without mods.\n\n" + e.Message + "\n\nThe details are in RailLoader\\RailLoader.log. After a game update, look for a newer RailLoader."); } catch { }
         }
 
         // The game folder may hold another mod's 0Harmony.dll, and .NET looks there first; the file is unsigned, so any

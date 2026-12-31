@@ -35,6 +35,8 @@ namespace RailLoader
             var harmony = new Harmony("railloader");
             HarmonyFixes.Apply(harmony);
             Step("Checking the game version", CheckGame);
+            string warning = VersionWarning(InstalledGame());
+            if (warning != null) Boot.Tell(warning);
             GameEvents.LoaderTick = Tick;
             GameEvents.LoaderInitialized = () =>
             {
@@ -70,6 +72,18 @@ namespace RailLoader
             if (moved.Count > 0)
                 Problem("The game version is " + InstalledGame() + ", this RailLoader is made for " + GameVersion + ": " + moved.Count + " game classes moved (" + string.Join(", ", moved.Take(5)) + "...). Update RailLoader; mods may fail until then.");
         }
+
+        // Once per game version: the Mods window may be among the things that no longer work.
+        private static string VersionWarning(string installed)
+        {
+            if (installed == GameVersion || Config.Get("warnedGameVersion", "") == installed) return null;
+            Config.Set("warnedGameVersion", installed);
+            return "This RailLoader is made for Underrail " + GameVersion + ", the installed version is " + installed + ".\n\nThe game starts as always, but RailLoader and mods may not work. Look for a newer RailLoader.\n\nThis message comes once per game version.";
+        }
+
+        // Switches in the Mods window; read at the next start.
+        public static bool IsOff(string id) => Config.Get("off:" + id, false);
+        public static void SetOff(string id, bool off) => Config.Set("off:" + id, off);
 
         // VaultVox (speech mod) also starts through underrail.exe.config, and there is only one: with ours in place we start it.
         private static void StartVaultVox()

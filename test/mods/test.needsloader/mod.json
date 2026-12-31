@@ -1,0 +1,1 @@
+{ "id": "test.needsloader", "name": "Needs this RailLoader", "dependencies": { "railloader": "1.1" } }

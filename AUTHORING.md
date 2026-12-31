@@ -24,7 +24,7 @@ Mods\MyMod\
 }
 ```
 
-Only `id` matters to other mods; it defaults to the folder's name. A dependency's version is the oldest one that will do. Dependencies load first.
+Only `id` matters to other mods; it defaults to the folder's name. A dependency's version is the oldest one that will do. Dependencies load first. `"railloader": "1.1.0"` among them asks for that RailLoader or a newer one; name the version you built against if you use its SDK.
 
 ## JSON patches
 

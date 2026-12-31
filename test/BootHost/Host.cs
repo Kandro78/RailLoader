@@ -26,6 +26,9 @@ internal static class Host
         // Must neither throw nor stop the caller.
         Assembly throwing = AppDomain.CurrentDomain.GetAssemblies().First(a => a.GetName().Name == "ThrowInHook");
         throwing.GetType("ThrowingMod").GetMethod("Target").Invoke(null, new object[] { 1 });
+        MethodInfo warning = AppDomain.CurrentDomain.GetAssemblies().First(a => a.GetName().Name == "RailLoader").GetType("RailLoader.Loader").GetMethod("VersionWarning", BindingFlags.Static | BindingFlags.NonPublic);
+        Func<string, bool> warns = v => warning.Invoke(null, new object[] { v }) != null;
+        if (warns("1.3.1.2") || !warns("9.9") || warns("9.9")) { Console.WriteLine("version warning: wrong"); return 1; }
         return ReturnTypes.Test() ? 0 : 1;
     }
 }

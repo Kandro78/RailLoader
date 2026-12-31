@@ -557,14 +557,24 @@ namespace RailLoader.SDK
             y = at + labelHeight + spacing;
         }
 
-        public void Toggle(string text, Func<bool> get, Action<bool> set)
+        public void Toggle(string text, Func<bool> get, Action<bool> set, Func<string> state = null, bool highlight = false)
         {
             cao box = CheckBox();
+            avo beside = null;
             bool updating = false;
             void Show() { updating = true; Run(get, () => box.Checked = get()); updating = false; }
-            box.c((EventHandler<c1>)((s, e) => { if (!updating) Run(set, () => set(box.Checked)); }));
+            box.c((EventHandler<c1>)((s, e) => { if (updating) return; Run(set, () => set(box.Checked)); if (beside != null && IsOpen) Refresh(); }));
             refreshers.Add(Show);
-            Row(text, box, null, true);
+            if (state != null)
+            {
+                beside = Label(controlWidth - R.W(box.Size) - 10);
+                beside.a(cab.a);
+                beside.Color = highlight ? adi.c : adi.a;
+                beside.Location = new Point(10, lineOffset);
+                refreshers.Add(() => Run(state, () => beside.Text = Fit(font, state() ?? "", R.W(beside.Size) - 1)));
+            }
+            Row(text, box, beside, beside == null);
+            if (beside != null) lastRow.Add(beside);
         }
 
         public void Button(string text, string caption, Action click)
