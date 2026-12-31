@@ -1,31 +1,48 @@
 # RailLoader
 
-A mod loader and C# SDK for Underrail 1.3.1.2 (Steam). Start the game with Steam's Play button as always; it stays in its own process with its full 4 GB of memory. `underrail.exe` and the files in `data\` are never changed.
+RailLoader is a mod loader and C# SDK for Underrail 1.3.1.2 on Steam. Start the game with Steam's Play button as usual. The game runs in its own process with its full 4 GB of address space. RailLoader leaves `underrail.exe` and the files in `data\` unchanged.
 
-- C# mods in `Mods\<name>\`, with dependencies, settings and a log
-- JSON patches for items, characters and feats, plus new items that merchants can sell, no code needed
-- BepInEx 6 plugins (.NET Framework) in `BepInEx\plugins\`
-- A Mods window in the main menu and on F7: what is loaded, a switch for each mod, its settings, and what went wrong
-- After a game update, RailLoader adapts itself and the mods to the new version (see below)
-- Errors in mods are caught and the game goes on: a RailLoader mod is switched off for the session, a BepInEx plugin is named in the Mods window
+## Features
 
-## Install
+- Load C# mods with dependencies, settings and logging.
+- Use JSON to patch items, characters and feats or add new items that merchants can sell.
+- Run BepInEx 6 plugins for .NET Framework.
+- Press F7 or choose Mods in the main menu to see installed mods and plugins, inspect JSON changes and check reported problems. Switches take effect the next time you start the game. The Settings tab shows settings that mods expose through RailLoader's SDK.
+- After a [game update](#game-updates), RailLoader can compare game versions and adapt itself and your mods where possible.
 
-Extract the archive into the Underrail folder, so that `underrail.exe.config` lies next to `underrail.exe`. To remove RailLoader, delete `underrail.exe.config` and the `RailLoader` folder. Delete both: with only the config file left, the game does not start.
+RailLoader catches many common errors during mod startup and in hooks. Depending on the error, it disables the affected feature or mod for the session, or names the affected BepInEx plugin in the Mods window. Some errors can still crash the game.
 
-VaultVox works together with RailLoader: keep RailLoader's `underrail.exe.config` whichever you install first, and RailLoader starts VaultVox. With any other mod that brings its own `underrail.exe.config`, only one of the two can be used. Mods with their own launcher (such as the .exe version of Underrail Cheat Menu) run without RailLoader; use their BepInEx version instead.
+To write a mod with the C# SDK, see [AUTHORING.md](AUTHORING.md) and the [sample mod](Examples/SampleMod).
+
+## Installation
+
+Extract the [RailLoader archive from Nexus Mods](https://www.nexusmods.com/underrailexpedition/mods/51) into the Underrail folder so that `underrail.exe.config` sits next to `underrail.exe`. Put each RailLoader mod in its own folder under `Mods\` and BepInEx plugins in `BepInEx\plugins\`.
+
+## Uninstallation
+
+Sell or drop items added by mods before removing those mods or RailLoader. Without their definitions, the items become unusable "Unknown" items.
+
+Delete both `underrail.exe.config` and the `RailLoader` folder. If you leave the config file behind, the game won't start.
+
+## Compatibility
+
+RailLoader starts VaultVox automatically. Keep RailLoader's `underrail.exe.config` whichever you install first. Other mods that require their own `underrail.exe.config` can't run alongside RailLoader.
+
+Mods with their own launcher run without RailLoader. For Underrail Cheat Menu, use its BepInEx version.
 
 ## Game updates
 
-Underrail's program is obfuscated: its classes have names like `dvp`, and a big update can shuffle all of them. RailLoader keeps a copy of the game program it was made for (`RailLoader\original`). When it meets another version, it compares the two, finds the classes, methods and fields again by what they contain, and writes corrected copies of itself and of each mod. Your files stay as they are.
+Start RailLoader at least once before the game updates so it can keep a copy of the supported game executable in `RailLoader\original`. The first start after an update may take longer than usual.
 
-- It only works if RailLoader was started at least once before the update.
-- What has no match stays off instead of guessing. Window code that doesn't fit switches mod windows off; a mod with such a window isn't loaded.
-- A mod that was made for another game version than this RailLoader isn't loaded, and the log says why.
-- A mod's own extra DLLs, and names it looks up with plain reflection (`Type.GetMethod("abc")`), are not corrected. Harmony's `AccessTools` lookups are.
-- Tested between 1.3.1.2 and 1.2.0.20, where every name differs: the loader, the sample mod and its patches work, mod windows don't. Between 1.3.1.2 and 1.3.1.1, a small update, everything fits.
+Compatibility with future game versions is not guaranteed. A larger update can break SDK functions, individual mods or the Mods window itself. Keep a backup of your saves and check for a newer RailLoader version if you encounter problems.
 
-Writing mods: see [AUTHORING.md](AUTHORING.md) and [Examples/SampleMod](Examples/SampleMod).
+Underrail's code is obfuscated. An update can change class names such as `dvp`. RailLoader compares the old and new executables and tries to match classes, methods and fields by their contents. It writes adapted copies of the loader and mod assemblies, leaving the originals unchanged.
+
+- Unmatched references can leave a feature unavailable. If the window code is incompatible, RailLoader disables mod windows and skips mods that require incompatible controls.
+- RailLoader can reject mods built for a different game version. Check `RailLoader\RailLoader.log` for the reason.
+- RailLoader adapts Harmony's `AccessTools` lookups. It leaves extra DLLs bundled with a mod and names used in plain reflection calls such as `Type.GetMethod("abc")` unchanged.
+
+Tests with the 1.3.1.2 loader covered two earlier game builds. On 1.3.1.1, all checked methods compiled. On 1.2.0.20, the loader, sample mod and its JSON patches worked, but mod windows and `Player.GiveExperience` were unavailable.
 
 ## Build from a clean clone
 
