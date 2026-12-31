@@ -165,9 +165,15 @@ Assigning `Window = new MyWindow();` in `Load` replaces your automatic settings 
 
 - RailLoader calls `Build` each time the window opens and refreshes row values after clicks. Cache long lists if their contents never change.
 - Available rows include `Toggle`, `Slider`, `Dropdown`, `TextInput`, `Numbers`, `Button`, `Buttons`, `List`, `Text`, `Value`, `Note`, `Paragraph` and `Show`. Call `Tip` after the row it describes.
-- `Show(setting, count: true)` counts settings that differ from their defaults. A default-on switch counts when turned off, even though the footer says "switched on". To count enabled switches, use `Show(setting)` followed by `Count(() => setting.Value)` for a boolean setting, as in the example. Choose one counting method per row.
+
+The counter labels, automatic refresh fixes and stack checks below apply to builds from this source. The Nexus 1.1.0 download uses "switched on" for every counter, can leave controls stale and only applies the general store filter in `Buys`.
+
+- `Show(setting, count: true)` counts settings that differ from their defaults. A default-on switch counts when turned off. The footer says "changed" for these settings and "Total" when mixed with custom counters. To count enabled switches, use `Show(setting)` followed by `Count(() => setting.Value)` for a boolean setting, as in the example. Choose one counting method per row.
 - Use `protected override int TabRows => 2;` for two rows of tabs. Call `WideLabels(pixels)` to give labels more room.
 - Override `OnError(Exception e)` and return true for row errors you handled. Unhandled callback exceptions can disable your mod.
+- Checkbox and slider changes refresh the open tab. `Refresh()` rereads text inputs unless the player has an unsubmitted edit. Submitting reads back the accepted value. `Rebuild()` discards pending edits.
+- After opening or restocking a store, `Merchant.Buys(item)` checks whether the merchant accepts that stack on its own. Several stacks may compete for the same remaining demand. Use `OnBarterValidate` to inspect the full offer.
+- `World.InCombat` reports turn-based mode. `Character.IsInCombat` reports that character's combat timer. Entering turn-based mode manually can leave the timer off.
 - Before reading keys in `OnTick`, check `GameEvents.IsInFront`. Check `ModWindow.AnyOpen` as well if your hotkey should pause while a mod window is open.
 
 ## Hooks

@@ -163,7 +163,10 @@ namespace RailLoader.SDK
             aox(changedCount);
         }
 
-        private static string CountText(int n) => n + " switched on";
+        private bool countsDefaults, countsPredicates;
+        private string CountText(int n) => countsDefaults
+            ? (countsPredicates ? "Total " + n : n + " changed")
+            : n + " switched on";
 
         // ---- tabs: names count what is switched on, headers take several rows ----
 
@@ -172,8 +175,10 @@ namespace RailLoader.SDK
         private readonly Dictionary<cvh, List<Func<bool>>> changed = new Dictionary<cvh, List<Func<bool>>>();
 
         /// Counts the row just added in its tab's name while this is true.
-        public void Count(Func<bool> on)
+        public void Count(Func<bool> on, bool nonDefault = false)
         {
+            if (nonDefault) countsDefaults = true;
+            else countsPredicates = true;
             if (!changed.TryGetValue(page, out var list)) changed[page] = list = new List<Func<bool>>();
             var safe = Safe<object, bool>(on, _ => on(), false);
             list.Add(() => safe(null));
@@ -190,7 +195,11 @@ namespace RailLoader.SDK
                 int n = ChangedOn(p);
                 total += n;
                 string text = n > 0 ? titles[p] + " (" + n + ")" : titles[p];
-                if (p.Text != text) p.Text = text;
+                if (p.Text == text) continue;
+                p.Text = text;
+                // The game copies the page title to a separate button during layout.
+                foreach (dak header in tabs.Controls.OfType<dak>())
+                    if (header.Tag == p) header.Text = text;
             }
             string count = total == 0 ? "" : CountText(total);
             if (changedCount.Text != count) changedCount.Text = count;
@@ -563,7 +572,7 @@ namespace RailLoader.SDK
             avo beside = null;
             bool updating = false;
             void Show() { updating = true; Run(get, () => box.Checked = get()); updating = false; }
-            box.c((EventHandler<c1>)((s, e) => { if (updating) return; Run(set, () => set(box.Checked)); if (beside != null && IsOpen) Refresh(); }));
+            box.c((EventHandler<c1>)((s, e) => { if (updating) return; Run(set, () => set(box.Checked)); if (IsOpen) Refresh(); }));
             refreshers.Add(Show);
             if (state != null)
             {
@@ -699,7 +708,9 @@ namespace RailLoader.SDK
             slider.f((EventHandler<c1>)((s, e) =>
             {
                 value.Text = format(slider.l());
-                if (!updating) Run(set, () => set(slider.l()));
+                if (updating) return;
+                Run(set, () => set(slider.l()));
+                if (IsOpen) Refresh();
             }));
             refreshers.Add(Show);
             Row(text, slider, value, false);
@@ -737,13 +748,25 @@ namespace RailLoader.SDK
             euz holder = new ec9();
             int height = RowHeight();
             c68 box = null;
-            dak button = MakeButton(caption, set, () => set(box.Text ?? ""));
+            string displayed = null;
+            dak button = MakeButton(caption, set, () =>
+            {
+                set(box.Text ?? "");
+                displayed = null; // Read back the accepted value, including any normalization.
+            });
             int buttonWidth = Math.Max(controlWidth / 3, NeededWidth(button));
             button.Size = new esj(buttonWidth, height);
             button.Location = new Point(controlWidth - buttonWidth, 0);
             box = TextBox(holder, 0, controlWidth - buttonWidth - 6, height);
             box.b(maxLength);
-            Run(get, () => box.Text = get() ?? "");
+            refreshers.Add(() => Run(get, () =>
+            {
+                string value = get() ?? "";
+                // Keep unsubmitted edits while another control changes.
+                if (displayed != null && box.Text != displayed) return;
+                if (box.Text != value) box.Text = value;
+                displayed = box.Text;
+            }));
             holder.aox(button);
             holder.Size = new esj(controlWidth, height);
             Row(text, holder, null, false);

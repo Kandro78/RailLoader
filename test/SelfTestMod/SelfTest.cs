@@ -141,6 +141,7 @@ public class SelfTest : TestMod
         public ListRow<int> Picked;
         public Setting<bool> On;
         public Setting<int> Speed;
+        public string Entry = "initial";
         public Rows() : base("Rows") { }
         protected override int TabRows => 2;
         protected override void Build()
@@ -162,6 +163,8 @@ public class SelfTest : TestMod
             Header("Counted");
             Show(On, count: true);
             Show(Speed, count: true);
+            Text(() => "State " + On.Value + " / " + Speed.Value);
+            TextInput("Entry", 20, () => Entry, "Submit", value => Entry = value.ToUpperInvariant());
             for (int i = 3; i <= 12; i++) { Tab("Tab " + i); Header("Section " + i); Note("Page " + i); }
         }
     }
@@ -171,7 +174,7 @@ public class SelfTest : TestMod
     {
         Then(200, () =>
         {
-            if (rows == null) rows = new Rows { On = Config.Toggle("rowsOn", "A switch", false, "Its tip"), Speed = Config.Slider("rowsSpeed", "A speed", 100, 50, 300, 25, null, v => v + "%") };
+            if (rows == null) rows = new Rows { On = Config.Toggle("rowsOn", "A switch", true, "Its tip"), Speed = Config.Slider("rowsSpeed", "A speed", 100, 50, 300, 25, null, v => v + "%") };
             rows.On.Reset(); rows.Speed.Reset(); rows.LastTab = "Lists"; rows.Count = 30;
             Need(rows.Open(), "no screen");
             looking = rows;
@@ -202,8 +205,35 @@ public class SelfTest : TestMod
             Equal("1,30", string.Join(",", rows.Typed));
             return Equal(99, rows.Clicked, "bottom button ");
         }));
-        Then(200, () => { ShowTab("mouse-", "Settings"); rows.On.Value = true; rows.Speed.Value = 150; });
-        Then(400, () => { Check("counts what is on", () => All(Core).OfType<cvh>().Select(p => p.Text).First(t => t == "Settings (2)") + ", " + Shown<avo>("2 switched on").Text); Shot("mouse-rows-counted"); });
+        Then(200, () => ShowTab("mouse-", "Settings"));
+        Click(() => All(Core).OfType<cao>().Where(ShownNow)
+            .OrderBy(c => Math.Abs(Box(c).Center.Y - Box(Shown<avo>("A switch")).Center.Y)).First());
+        Then(400, () => Check("checkbox refresh", () => Shown<avo>("State False / 100").Text));
+        Then(200, () => All(Core).OfType<oz>().Single(ShownNow).e(150));
+        Then(200, () => Check("slider refresh", () => Shown<avo>("State False / 150").Text));
+        c68 Entry() => All(Core).OfType<c68>().Single(ShownNow);
+        Then(200, () => Check("text refresh preserves edits", () =>
+        {
+            rows.Entry = "updated";
+            rows.Refresh();
+            Equal("updated", Entry().Text);
+            Entry().Text = "draft";
+            rows.Entry = "external";
+            rows.Refresh();
+            return Equal("draft", Entry().Text);
+        }));
+        Click(() => Shown<dak>("Submit"));
+        Then(200, () => Check("text refresh after submit", () => Equal("DRAFT", Entry().Text)));
+        Then(400, () =>
+        {
+            Check("counts changed settings", () =>
+            {
+                var header = Shown<dak>("Settings (2)");
+                Equal("Settings (2)", ((cvh)header.Tag).Text);
+                return header.Text + ", " + Shown<avo>("2 changed").Text;
+            });
+            Shot("mouse-rows-counted");
+        });
     }
 
     // Every callback of this window throws: the game draws on, and each error reaches OnError once.
@@ -549,6 +579,29 @@ public class SelfTest : TestMod
     {
         Merchant m = Merchant.All.FirstOrDefault() ?? throw new Exception("no merchant on this map");
         m.Restock();
+        // Exercise demand independently of the random stock generated for this store.
+        var store = (dvp)m.Raw;
+        var stack = Item.Create("components\\scraps\\metalscraps", 2);
+        var category = ((coh)stack.Raw).Definition.bi();
+        var demand = store.aqb();
+        bool hadLimit = demand.TryGetValue(category, out int limit);
+        try
+        {
+            demand.Remove(category);
+            Equal(false, m.Buys(stack));
+            demand[category] = 1;
+            Equal(false, m.Buys(stack));
+            demand[category] = 2;
+            Equal(true, m.Buys(stack));
+            Equal(2, demand[category]);
+            demand[category] = -1;
+            Equal(true, m.Buys(stack));
+        }
+        finally
+        {
+            if (hadLimit) demand[category] = limit;
+            else demand.Remove(category);
+        }
         int stock = m.Stock.Count, money = m.Money;
         m.AddStock(Item.Create("components\\scraps\\metalscraps", 2));
         Need(stock > 0, "no stock after Restock");

@@ -6,7 +6,7 @@ namespace RailLoader.SDK
 {
     /// <summary>A window in the look of the game's Options screen, with tabs of two columns. Override <see cref="Build"/>
     /// and add rows from top to bottom; a full column continues in the next one, a full tab in a second one.
-    /// Every "get" is read again after each click, so the window always shows the real state.</summary>
+    /// Changes refresh the open tab. Text boxes keep unsubmitted edits until submitted or rebuilt.</summary>
     public abstract class ModWindow
     {
         private WindowCore core;
@@ -70,7 +70,7 @@ namespace RailLoader.SDK
         /// <summary>Builds the content again, for windows whose rows change.</summary>
         public void Rebuild() { if (!IsOpen) return; Close(); Open(); }
 
-        /// <summary>Reads all values again.</summary>
+        /// <summary>Rereads the open tab, preserving unsubmitted text edits.</summary>
         public void Refresh() { if (IsOpen) core.Refresh(); }
 
         protected void Tab(string title) => core.Tab(title);
@@ -103,7 +103,7 @@ namespace RailLoader.SDK
             else if (setting is Setting<string> c && c.Options != null) Dropdown(c.Label, c.Options, o => o, () => c.Value, v => c.Value = v);
             else if (setting is Setting<string> t) TextInput(t.Label, 200, () => t.Value, "Set", v => t.Value = v);
             if (!string.IsNullOrEmpty(setting.Tip)) Tip(setting.Tip);
-            if (count) core.Count(() => !setting.IsDefault);
+            if (count) core.Count(() => !setting.IsDefault, nonDefault: true);
         }
         protected void Slider(string label, int min, int max, int step, Func<int> get, Action<int> set, Func<int, string> format = null) =>
             core.Slider(label, min, max, step, get, set, format ?? (v => v.ToString()));

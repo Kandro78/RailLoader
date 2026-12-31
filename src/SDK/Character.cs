@@ -31,6 +31,7 @@ namespace RailLoader.SDK
         public int Level => C.Level;
         public bool IsPlayer => C is e3q;
         public bool IsDead => C.Dead;
+        /// <summary>Whether this character's combat timer is running. For turn mode use World.InCombat.</summary>
         public bool IsInCombat => C.IsInCombat;
         public string FactionId => C.FactionId;
 

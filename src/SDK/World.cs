@@ -101,8 +101,21 @@ namespace RailLoader.SDK
         public IReadOnlyList<Item> Stock => Item.List(m.ap7());
         /// <summary>Fresh stock and money, as after the restock time.</summary>
         public void Restock() => m.aqc(A_0: true);
-        /// <summary>Whether the merchant buys this kind of item at all.</summary>
-        public bool Buys(Item item) => m.aqe(item.I);
+        /// <summary>Whether the merchant currently accepts this whole stack on its own. Check after opening
+        /// the store or restocking. Other offered stacks can use up the same demand. Barter hooks may override it.</summary>
+        public bool Buys(Item item)
+        {
+            if (item == null) throw new ArgumentNullException(nameof(item));
+            var stack = item.I;
+            if (stack.ItemValue <= 0 || !m.aqe(stack)) return false;
+            // Match the barter window's category and quantity checks without consuming demand.
+            var definition = stack.Definition;
+            var category = definition.bi();
+            if (category == a0.b || m.aqa()?.Contains(definition.a5()) == true) return true;
+            var demand = m.aqb();
+            return demand != null && demand.TryGetValue(category, out int limit)
+                && (limit == -1 || stack.Stacks <= limit);
+        }
         /// <summary>Codes of what the merchant takes as money, e.g. "currency.sc".</summary>
         public IReadOnlyList<string> Currencies => m.aqa() ?? new List<string>();
         /// <summary>Coins the merchant has.</summary>
