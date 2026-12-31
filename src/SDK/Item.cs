@@ -28,12 +28,15 @@ namespace RailLoader.SDK
             return new Item(i);
         }
 
-        /// <summary>The paths of all library items.</summary>
+        /// New items from JSON files.
+        internal static List<string> Added = new List<string>();
+
+        /// <summary>The paths of all library items, new ones from JSON files included.</summary>
         public static IReadOnlyList<string> AllPaths()
         {
             string root = Path.GetFullPath(Path.Combine(bpo.GetServiceOrThrow<d67>().lf(), d5x.ai));
             return Directory.GetFiles(root, "*.item", SearchOption.AllDirectories)
-                .Select(f => f.Substring(root.Length + 1, f.Length - root.Length - 1 - ".item".Length)).ToList();
+                .Select(f => f.Substring(root.Length + 1, f.Length - root.Length - 1 - ".item".Length)).Concat(Added).ToList();
         }
 
         public ItemDefinition Definition => I.Definition == null ? null : new ItemDefinition(I.Definition);

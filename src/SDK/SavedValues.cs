@@ -18,7 +18,7 @@ namespace RailLoader.SDK
         /// Readable names for the common keys.
         public static readonly Dictionary<string, string> Names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
-            { "name", "I:N" }, { "description", "I:D" }, { "code", "I:C" }, { "weight", "I:W" }, { "value", "I:CV" }, { "stackLimit", "I:MS" },
+            { "name", "I:N" }, { "description", "I:D" }, { "code", "I:C" }, { "icon", "I:VM" }, { "weight", "I:W" }, { "value", "I:CV" }, { "stackLimit", "I:MS" },
             { "level", "I:L" }, { "indestructible", "I:I" }, { "maxBattery", "I:MB" },
             { "actionPoints", "WI:AP" }, { "range", "WI:MR" }, { "optimalRange", "WI:OR" }, { "critChance", "WI:CSC" }, { "critDamage", "WI:CDB" },
             { "precision", "WI:PB" }, { "magazine", "WI:M" }, { "strengthRequired", "WI:MS" }, { "energyPerShot", "WI:AU" }, { "burstShots", "WI:EB" },

@@ -48,7 +48,7 @@ namespace RailLoader
                     Header(byMod.Key.Info.Name);
                     foreach (JsonPatches.Patch p in byMod)
                     {
-                        Value(p.Target.Substring(p.Target.LastIndexOfAny(new[] { '\\', '/' }) + 1), () => p.Errors.Count > 0 ? "Error: " + p.Errors[0] : "Changed: " + p.Status, p.Errors.Count > 0);
+                        Value(p.Target.Substring(p.Target.LastIndexOfAny(new[] { '\\', '/' }) + 1), () => p.Errors.Count > 0 ? "Error: " + p.Errors[0] : (p.Base == null ? "Changed: " : "New: ") + p.Status, p.Errors.Count > 0);
                         Tip(() => p.Kind + ": " + p.Target + "\nFile: " + p.File + "\n" + (p.Errors.Count > 0 ? string.Join("\n", p.Errors) : string.Join("\n", p.Values.Select(v => v.Key + ": " + JsonText(v.Value)))));
                     }
                 }

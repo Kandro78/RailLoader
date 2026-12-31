@@ -40,8 +40,31 @@ Only `id` matters to other mods; it defaults to the folder's name. A dependency'
 - Item values: `name`, `description`, `weight`, `value`, `stackLimit`, `level`, `indestructible`, `maxBattery`; weapons also `actionPoints`, `range`, `optimalRange`, `critChance`, `critDamage`, `precision`, `magazine`, `strengthRequired`, `energyPerShot`, `burstShots`; armor `armorPenalty`. Any other saved value works by the key that `ItemDefinition.Fields()` lists, for example `"WI:MS"`.
 - Character values: `name`, `level`, the base abilities and the skills.
 - Feat values: `purchasable`, `enabled`, `visible`, `veteran`, `availableToMutant`, and `requirements` (`Level`, `AnyPsi`, base abilities, skills). A requirement you name is replaced or added, 0 removes it, the others stay.
-- Patches change records as the game loads them. Items already lying in a save keep the values stored with them.
+- Patches change records as the game loads them, so they also reach items in existing saves. Crafted items are the exception: a save stores their values with them.
 - Typing errors show up in the Mods window under Problems once the main menu is there.
+
+### New items
+
+```json
+{
+  "newItems": {
+    "yourname.mymod\\oldfaithful": {
+      "base": "weapons\\glock17",
+      "name": "Old Faithful",
+      "description": "It has seen better days, and so have you.",
+      "value": 900,
+      "merchants": { "harold": 1 }
+    }
+  }
+}
+```
+
+- A new item starts as a copy of `base`, an item of the game, with its patches. Every other value works as for `items`; `icon` takes the icon of another item (its `icon` in `ItemDefinition.Fields()`).
+- Start the name with your mod's id, so that it can't clash with another mod. Never change it later: saves know the item by it.
+- `merchants` names stores (files below `data\rules\stores`, without the ending) and how many each gets. They have them at your next visit, and again after each restock.
+- To hand items out in other ways, use `Item.Create("yourname.mymod\\oldfaithful")` in C#. Other mods can patch your item under `items`.
+- The game stacks items by their `code`, and quests and recipes look for it too. A new item gets a code of its own; set `code` to the base's only if it should count as the base everywhere.
+- Without your mod, such items turn into useless "Unknown" ones; the save still loads. Tell your players to sell or drop them before they remove the mod.
 
 ## C# mods
 

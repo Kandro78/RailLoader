@@ -50,6 +50,7 @@ public class SelfTest : TestMod
         Then(500, () => { UiSizeTo(startSize.Value); });
         Then(1500, Resume);
         Then(4000, InGame);
+        Then(300, NewItems);
         Then(300, Barter);
         Then(1500, () => Shot("barter"));
         Then(200, () => { bpo.GetService<ps>()?.ang(A_0: true); });
@@ -62,6 +63,14 @@ public class SelfTest : TestMod
         Then(500, Save);
         Then(1500, LoadSaved);
         Then(4000, AfterReload);
+        Then(500, WithoutTheMod);
+        Then(4000, () => Check("a save with new items loads without their mod", () =>
+        {
+            Equal(0, Count("New test pistol") + Count("New test scrap"), "new items ");
+            return Equal(stateBefore.Split('|')[3], Player.Current.Items.Count.ToString(), "stacks ") + ", now: " + string.Join(", ", Player.Current.Items.Where(i => i.Name == "Unknown").Select(i => i.Name + " x" + i.Count));
+        }));
+        Then(300, () => Check("bag with such items opens", () => { Need(Merchant.All.First().OpenBarter(), "barter window did not open"); return "ok"; }));
+        Then(1500, () => { Check("bag with such items is drawn", () => { Need(Find<b6o>(bpo.GetService<bcm>().aau()) != null, "window is gone"); return "ok"; }); Shot("unknown-items"); });
         Done();
     }
 
@@ -365,6 +374,17 @@ public class SelfTest : TestMod
             Equal(77, (int)pistol["magazine"], "magazine ");
             return "coin " + coin.Weight + ", scrap " + scrap.Weight + "/" + scrap.BaseValue + ", " + pistol["name"] + " magazine " + pistol["magazine"];
         });
+        Check("new items through JSON", () =>
+        {
+            Item pistol = Item.Create(NewPistol), old = Item.Create(TestItem);
+            Equal("New test pistol", pistol.Name); Equal<double?>(1234, pistol.Definition.BaseValue, "value ");
+            Equal(77, (int)pistol.Definition.Fields()["magazine"], "magazine from the patched base ");
+            Equal("Self-test item", old.Name, "the base stays: ");
+            Need(pistol.Raw.GetType() == old.Raw.GetType(), "kind " + pistol.Raw.GetType().Name);
+            Need(Item.AllPaths().Contains(NewScrap) && Item.AllPaths().Contains("weapons\\glock17"), "not in AllPaths");
+            Equal("AK", ItemDefinition.Get("weapons\\ak").Name.Substring(0, 2), "the game's own item stays: ");
+            return pistol.Name + ", code " + pistol.Definition.Code;
+        });
         Check("JSON patch on a character", () =>
         {
             esl def = hu.a("boar");
@@ -387,7 +407,8 @@ public class SelfTest : TestMod
             var errors = new List<string>();
             foreach (object p in (System.Collections.IEnumerable)Static(T("RailLoader", "RailLoader.JsonPatches"), "All")) errors.AddRange((List<string>)AccessTools.Field(p.GetType(), "Errors").GetValue(p));
             Need(errors.Any(e => e.Contains("no\\such")) && errors.Any(e => e.Contains("wieght")), string.Join("; ", errors));
-            return Equal(3, errors.Count, string.Join("; ", errors) + ": ");
+            foreach (string want in new[] { "no\\such\\base", "must be an item of the game", "already has an item", "nosuchstore" }) Need(errors.Any(e => e.Contains(want)), want + " missing in " + string.Join("; ", errors));
+            return Equal(7, errors.Count, string.Join("; ", errors) + ": ");
         });
         Check("hook problems are explained", () =>
         {
@@ -408,7 +429,7 @@ public class SelfTest : TestMod
         });
     }
 
-    public const string TestItem = "weapons\\glock17";
+    public const string TestItem = "weapons\\glock17", NewPistol = "railloader.test\\pistol", NewScrap = "railloader.test\\scrap";
     private static void Heavier(ref double __result) => __result += 1000;
 
     private void Resume()
@@ -481,6 +502,43 @@ public class SelfTest : TestMod
             Equal(0.0, miss, "forced miss ");
             return off + ", with the sample mod " + with + ", events " + hits;
         });
+    }
+
+    private static int Count(string name) => Player.Current.Items.Where(i => i.Name == name).Sum(i => i.Count);
+
+    private void NewItems()
+    {
+        Check("new items stack only with themselves", () =>
+        {
+            Player.Current.Give(Item.Create("components\\scraps\\metalscraps", 2));
+            int old = Player.Current.Items.Where(i => i.Definition?.Code == "metalScraps").Sum(i => i.Count);
+            Player.Current.Give(Item.Create(NewScrap, 2)); Player.Current.Give(Item.Create(NewScrap, 3)); Player.Current.Give(Item.Create(NewPistol));
+            Equal(5, Count("New test scrap"), "scrap "); Equal(1, Count("New test pistol"), "pistol ");
+            Equal(old, Player.Current.Items.Where(i => i.Definition?.Code == "metalScraps").Sum(i => i.Count), "old scrap ");
+            return "5 new, " + old + " old";
+        });
+        Check("merchants sell new items", () =>
+        {
+            Merchant m = Merchant.All.FirstOrDefault() ?? throw new Exception("no merchant on this map");
+            var patch = ((System.Collections.IDictionary)Static(T("RailLoader", "RailLoader.JsonPatches"), "newItems"))[NewScrap];
+            ((Dictionary<string, object>)AccessTools.Field(patch.GetType(), "Merchants").GetValue(patch))[m.StoreId] = 3;
+            Func<int> stock = () => m.Stock.Where(i => i.Name == "New test scrap").Sum(i => i.Count);
+            Equal(0, stock(), "before ");
+            ((dvp)m.Raw).aqc(); Equal(3, stock(), "at the next visit ");
+            ((dvp)m.Raw).aqc(); Equal(3, stock(), "at the visit after that ");
+            m.Restock(); Equal(3, stock(), "after a restock ");
+            return m.StoreId + " has 3";
+        });
+    }
+
+    // As if the mod had been removed: its items unknown to the loader, the game's item cache empty, the save loaded again.
+    private void WithoutTheMod()
+    {
+        Check("new items survive saving and loading", () => { Equal(5, Count("New test scrap"), "scrap "); Equal(1, Count("New test pistol"), "pistol "); return "5 and 1"; });
+        ((System.Collections.IDictionary)Static(T("RailLoader", "RailLoader.JsonPatches"), "newItems")).Clear();
+        ((System.Collections.IDictionary)AccessTools.Field(typeof(ez2), "a").GetValue(null)).Clear();
+        bpo.GetServiceOrThrow<d4m>().avp(dla.a(TimelapseVertigo.Common.TimelapseWorkflows.LoadGameFromLocale, (a3r)bpo.GetServiceOrThrow<cnk>().arj()));
+        until = () => saveLoads == 3;
     }
 
     private void Barter() => Check("merchant and barter event", () =>

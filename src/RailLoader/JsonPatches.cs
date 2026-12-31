@@ -8,7 +8,7 @@ using RailLoader.SDK;
 
 namespace RailLoader
 {
-    // Mods\<ModId>\patches\*.json: changes to item, character and feat records in memory while the game loads them.
+    // Mods\<ModId>\patches\*.json: new items, and changes to item, character and feat records in memory while the game loads them.
     // Later mods in load order win for the same value. The game's files are only ever read.
     internal static class JsonPatches
     {
@@ -16,14 +16,17 @@ namespace RailLoader
         {
             public Mod Mod;
             public string File, Kind, Target;
+            public string Base; // of a new item
+            public Dictionary<string, object> Merchants; // of a new item: store -> how many
             public Dictionary<string, object> Values;
             public readonly List<string> Errors = new List<string>();
             public bool Verified;
-            public string Status => Errors.Count > 0 ? Errors[0] : Verified ? string.Join(", ", Values.Keys) : "waiting for the game";
+            public string Status => Errors.Count > 0 ? Errors[0] : Verified ? string.Join(", ", (Base == null ? Values.Keys : new[] { "made from " + Base }.Concat(Values.Keys)).ToArray()) : "waiting for the game";
         }
 
         public static readonly List<Patch> All = new List<Patch>();
         private static ILookup<string, Patch> items, characters;
+        private static readonly Dictionary<string, Patch> newItems = new Dictionary<string, Patch>();
         private static Dictionary<Type, List<Patch>> feats = new Dictionary<Type, List<Patch>>();
 
         private static string Key(string path) => path.Replace('/', '\\').Trim('\\').ToLowerInvariant();
@@ -44,8 +47,14 @@ namespace RailLoader
             items = All.Where(p => p.Kind == "items").ToLookup(p => Key(p.Target));
             characters = All.Where(p => p.Kind == "characters").ToLookup(p => Key(p.Target));
             // The game's only loaders for .item and .char files.
-            harmony.Patch(AccessTools.Method(typeof(ez2), "b", new[] { typeof(string), typeof(bool) }), postfix: new HarmonyMethod(typeof(JsonPatches), nameof(ItemLoaded)));
+            harmony.Patch(AccessTools.Method(typeof(ez2), "b", new[] { typeof(string), typeof(bool) }), new HarmonyMethod(typeof(JsonPatches), nameof(ItemLoading)), new HarmonyMethod(typeof(JsonPatches), nameof(ItemLoaded)));
             harmony.Patch(AccessTools.Method(typeof(hu), "a", new[] { typeof(string) }), postfix: new HarmonyMethod(typeof(JsonPatches), nameof(CharacterLoaded)));
+            foreach (Patch p in All.Where(p => p.Kind == "newItems"))
+                if (newItems.TryGetValue(Key(p.Target), out Patch other)) p.Errors.Add("the item already comes from " + other.Mod.Info.Name);
+                else newItems[Key(p.Target)] = p;
+            Item.Added = newItems.Values.Select(p => p.Target).ToList();
+            if (newItems.Values.Any(p => p.Merchants != null))
+                harmony.Patch(AccessTools.Method(typeof(p9), "a", new[] { typeof(eg) }), postfix: new HarmonyMethod(typeof(JsonPatches), nameof(Delivered)));
             LogFile.Info(All.Count + " JSON patches read");
         }
 
@@ -54,16 +63,40 @@ namespace RailLoader
             foreach (var kind in Json.Read(file))
             {
                 if (kind.Key.StartsWith("$") || kind.Key.StartsWith("//")) continue; // "$schema", comments
-                if (kind.Key != "items" && kind.Key != "characters" && kind.Key != "feats")
-                    throw new FormatException("unknown section \"" + kind.Key + "\" (items, characters, feats)");
+                if (kind.Key != "items" && kind.Key != "newItems" && kind.Key != "characters" && kind.Key != "feats")
+                    throw new FormatException("unknown section \"" + kind.Key + "\" (items, newItems, characters, feats)");
                 var targets = kind.Value as Dictionary<string, object> ?? throw new FormatException("\"" + kind.Key + "\" must be an object { ... }");
                 foreach (var target in targets)
-                    All.Add(new Patch
+                {
+                    var p = new Patch
                     {
                         Mod = mod, File = Path.GetFileName(file), Kind = kind.Key, Target = target.Key,
                         Values = target.Value as Dictionary<string, object> ?? throw new FormatException("\"" + target.Key + "\" must be an object { ... }")
-                    });
+                    };
+                    if (p.Kind == "newItems") ReadNew(p);
+                    All.Add(p);
+                }
             }
+        }
+
+        private static void ReadNew(Patch p)
+        {
+            string name = "\"" + p.Target + "\"";
+            if (Key(p.Target) == "" || p.Target.IndexOfAny(Path.GetInvalidPathChars()) >= 0) throw new FormatException(name + " can't be the name of an item");
+            p.Values.TryGetValue("base", out object from);
+            p.Base = from as string ?? throw new FormatException(name + " needs a \"base\", the item it is made from");
+            if (p.Base.IndexOfAny(Path.GetInvalidPathChars()) >= 0) throw new FormatException(name + ": there is no item \"" + p.Base + "\"");
+            p.Values.Remove("base");
+            if (p.Values.TryGetValue("merchants", out object m))
+            {
+                p.Merchants = new Dictionary<string, object>(m as Dictionary<string, object> ?? throw new FormatException(name + ": \"merchants\" must be an object { ... }"), StringComparer.OrdinalIgnoreCase);
+                foreach (var store in p.Merchants)
+                    if (store.Key.IndexOfAny(Path.GetInvalidPathChars()) >= 0) throw new FormatException(name + ": there is no store \"" + store.Key + "\"");
+                    else Number(store.Key, store.Value, 1);
+                p.Values.Remove("merchants");
+            }
+            // The game stacks items with the same code, whatever else differs.
+            if (!p.Values.ContainsKey("code") && !p.Values.ContainsKey("I:C")) p.Values["code"] = Key(p.Target);
         }
 
         // Once the main menu is up: load every patched record once, so a typo shows in the Mods window right away.
@@ -74,6 +107,11 @@ namespace RailLoader
                 try
                 {
                     if (p.Kind == "items" && ez2.b(p.Target, false) == null) p.Errors.Add("there is no item \"" + p.Target + "\"");
+                    else if (p.Kind == "newItems")
+                    {
+                        if (p.Errors.Count == 0) ez2.b(p.Target, false);
+                        if (p.Merchants != null) p.Errors.AddRange(p.Merchants.Keys.Where(s => !File.Exists(d5x.f(s) + ".store")).Select(s => "there is no store \"" + s + "\""));
+                    }
                     else if (p.Kind == "characters")
                     {
                         if (!File.Exists(d5x.b(p.Target) + ".char")) p.Errors.Add("there is no character \"" + p.Target + "\"");
@@ -84,7 +122,7 @@ namespace RailLoader
                 catch (Exception e) { p.Errors.Add(e.Message); }
                 p.Verified = true;
                 foreach (string error in p.Errors) LogFile.Write("ERROR", p.Mod.Info.Id, p.File + ", " + p.Kind + " \"" + p.Target + "\": " + error);
-                if (p.Errors.Count == 0) LogFile.Write("INFO ", p.Mod.Info.Id, "Patched " + p.Kind + " \"" + p.Target + "\": " + p.Status);
+                if (p.Errors.Count == 0) LogFile.Write("INFO ", p.Mod.Info.Id, (p.Base == null ? "Patched " : "Added ") + p.Kind + " \"" + p.Target + "\": " + p.Status);
             }
         }
 
@@ -97,6 +135,42 @@ namespace RailLoader
             {
                 p.Errors.Add(error);
                 if (p.Verified) LogFile.Write("ERROR", p.Mod.Info.Id, p.File + ", \"" + p.Target + "\": " + error);
+            }
+        }
+
+        private static bool ItemLoading(string __0, ref bk3 __result)
+        {
+            if (__0 == null || !newItems.TryGetValue(Key(__0), out Patch p)) return true;
+            bk3 item = null;
+            Apply(p, errors =>
+            {
+                if (File.Exists(d5x.a() + "\\" + p.Target + ".item")) throw new Exception("the game already has an item with this name");
+                if (newItems.ContainsKey(Key(p.Base))) throw new Exception("\"base\" must be an item of the game");
+                bk3 from = ez2.b(p.Base, false) ?? throw new Exception("there is no item \"" + p.Base + "\"");
+                item = (bk3)SavedValues.Change(from, p.Values, errors);
+            });
+            __result = item;
+            return item == null && File.Exists(d5x.a() + "\\" + p.Target + ".item"); // the game's own one stays
+        }
+
+        // What a merchant gets when their window opens. The game remembers each delivery by name until the next restock.
+        private static void Delivered(eg __0, iv __result)
+        {
+            if (__result == null || !(__0 is dvp merchant) || merchant.g() == null) return;
+            foreach (Patch p in newItems.Values)
+            {
+                if (p.Merchants == null || !p.Merchants.TryGetValue(merchant.g(), out object count)) continue;
+                string delivery = "railloader:" + Key(p.Target);
+                bool known = __0.ap8().Contains(delivery);
+                if (known && !__result.a && !__result.b) continue; // a: restock, b: another delivery clears the shelves
+                Apply(p, errors =>
+                {
+                    coh item = ez2.a(p.Target);
+                    if (item == null) return; // the reason is listed already
+                    item.Stacks = (int)count;
+                    __result.c.Add(item);
+                    if (!known || __result.a) __result.d.Add(delivery);
+                });
             }
         }
 
