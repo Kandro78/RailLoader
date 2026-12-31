@@ -36,7 +36,7 @@ internal static class Host
         Type names = AppDomain.CurrentDomain.GetAssemblies().First(a => a.GetName().Name == "RailLoader.SDK").GetType("RailLoader.SDK.GameTypes");
         string[] missing = ((System.Collections.Generic.IEnumerable<string>)names.GetProperty("Names").GetValue(null, null)).Where(n => names.GetMethod("Find").Invoke(null, new object[] { n }) == null).ToArray();
         Console.WriteLine("repaired: " + all + " methods, " + bad + " bad, game class names not found: " + missing.Length + " " + string.Join(" ", missing));
-        return all > 500 && bad <= 10 && missing.Length == 0 ? 0 : 1; // the few that have no match may fail
+        return all > 500 && bad == 0 && missing.Length == 0 ? 0 : 1;
     }
 
     private static int Main(string[] args)

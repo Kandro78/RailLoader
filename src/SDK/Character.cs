@@ -99,7 +99,7 @@ namespace RailLoader.SDK
 
         public int Experience => p.i();
         /// <summary>Grants experience the way quests do, with the game's level-up message.</summary>
-        public void GiveExperience(int amount) => awq.a(amount);
+        public void GiveExperience(int amount) => GameCalls.Award(amount);
 
         public int AttributePoints { get => p.g(); set => p.b(Math.Max(0, value)); }
         public int SkillPoints { get => p.h(); set => p.d(Math.Max(0, value)); }

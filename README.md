@@ -42,7 +42,7 @@ Underrail's code is obfuscated. An update can change class names such as `dvp`. 
 - RailLoader can reject mods built for a different game version. Check `RailLoader\RailLoader.log` for the reason.
 - RailLoader adapts Harmony's `AccessTools` lookups. It leaves extra DLLs bundled with a mod and names used in plain reflection calls such as `Type.GetMethod("abc")` unchanged.
 
-Tests with the 1.3.1.2 loader covered two earlier game builds. On 1.3.1.1, all checked methods compiled. On 1.2.0.20, the loader, sample mod and its JSON patches worked, but mod windows and `Player.GiveExperience` were unavailable.
+The source build passed the method compilation checks on Steam 1.3.1.1 and 1.2.0.20. With the saved 1.3.1.2 executable in `RailLoader\original`, the 1.2.0.20 game test opened and closed the Mods window, drew a narrow frame and awarded XP through `Player.GiveExperience`. The sample and its JSON patches also loaded. Plugins that draw their own windows using newer game APIs can still fail.
 
 ## Build from a clean clone
 
@@ -72,6 +72,7 @@ You need Windows, Underrail 1.3.1.2 (it brings the XNA Framework 4.0 the build r
 
 - `tools\boottest.ps1` starts the loader without the game (a few seconds).
 - `tools\selftest.ps1` plays through the checks in the real game. It uses your last save, backs up your saves and settings first, and restores and compares them afterwards. With `-Steam` it starts the packaged archives through Steam and checks the start only. With `-Mods <folder>` it tests your own mods instead; derive the test from `test\SelfTestMod\TestMod.cs`.
+- For a compatibility test, pass `-OldGame` with the older executable path to `tools\boottest.ps1`. For the live Steam 1.2.0.20 test, run `tools\selftest.ps1 -OldGame "D:\Games\Underrail-1.2.0.20" -Compatibility120` with the path to the complete older game folder. This test creates a temporary player and uses the configured 1.3.1.2 installation for the comparison.
 - `tools\package.ps1` builds the release archives into `release\` and checks what is in them.
 
 ## License

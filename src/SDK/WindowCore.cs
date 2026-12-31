@@ -357,7 +357,7 @@ namespace RailLoader.SDK
             drawing = true;
             try { base.iv(A_0, A_1); }
             finally { drawing = false; }
-            ds6.a(A_1, A_0);
+            GameCalls.DrawTips(A_1, A_0);
         }
 
         // An open drop-down grows downward and only takes clicks inside its page: move it up until its list ends above
@@ -938,12 +938,11 @@ namespace RailLoader.SDK
         {
             int w = R.W(__2), h = R.H(__2);
             if (!drawing || __4.Width >= 2 * w || __4.Width < 2 || __4.Height < 2 * h) return true;
-            ob target = __0.g ?? __0.f;
             int x = __3.X * w * 3 + (__7?.X ?? 0), y = __3.Y * h * 3 + (__7?.Y ?? 0), half = __4.Width / 2, rest = __4.Width - half;
             void Strip(int fromY, int toY, int height)
             {
-                target.w6(__1, new Rectangle(__4.X, toY, half, height), new Rectangle(x, fromY, half, height), __5);
-                target.w6(__1, new Rectangle(__4.X + half, toY, rest, height), new Rectangle(x + 3 * w - rest, fromY, rest, height), __5);
+                GameCalls.DrawSlice(__0, __1, new Rectangle(__4.X, toY, half, height), new Rectangle(x, fromY, half, height), __5);
+                GameCalls.DrawSlice(__0, __1, new Rectangle(__4.X + half, toY, rest, height), new Rectangle(x + 3 * w - rest, fromY, rest, height), __5);
             }
             Strip(y, __4.Y, h);
             for (int done = h; done < __4.Height - h; done += h) Strip(y + h, __4.Y + done, Math.Min(h, __4.Height - h - done));

@@ -104,11 +104,33 @@ namespace RailLoader
             return copy;
         }
 
+        // Drop the modern calls before matching. Writing the module once removes their now unused
+        // references to the renderer types that did not exist in 1.2.0.20.
+        private static byte[] AdaptSdk120(byte[] bytes)
+        {
+            using (var sdk = ModuleDefinition.ReadModule(new MemoryStream(bytes), new ReaderParameters { AssemblyResolver = resolver }))
+            using (var output = new MemoryStream())
+            {
+                TypeDefinition modern = sdk.GetType("RailLoader.SDK.GameCalls");
+                TypeDefinition legacy = sdk.GetType("RailLoader.SDK.GameCalls120");
+                foreach (TypeDefinition type in sdk.GetTypes())
+                    foreach (MethodDefinition method in type.Methods.Where(x => x.HasBody))
+                        foreach (var instruction in method.Body.Instructions)
+                            if (instruction.Operand is MethodDefinition call && call.DeclaringType == modern)
+                                instruction.Operand = legacy.Methods.Single(x => x.Name == call.Name);
+                sdk.Types.Remove(modern);
+                sdk.Write(output);
+                return output.ToArray();
+            }
+        }
+
         // Returns what could not be matched. References are looked up before any name changes, or the lookup would miss.
-        public static List<string> Write(string from, string to, string newName)
+        public static List<string> Write(string from, string to, string newName, string sdkBuild = null)
         {
             Open();
-            using (ModuleDefinition m = ModuleDefinition.ReadModule(new MemoryStream(File.ReadAllBytes(from)), new ReaderParameters(ReadingMode.Immediate) { AssemblyResolver = resolver }))
+            byte[] bytes = File.ReadAllBytes(from);
+            if (sdkBuild == "9735cf8c-2703-404d-89be-66ab15884361") bytes = AdaptSdk120(bytes);
+            using (ModuleDefinition m = ModuleDefinition.ReadModule(new MemoryStream(bytes), new ReaderParameters(ReadingMode.Immediate) { AssemblyResolver = resolver }))
             {
                 var changes = new Dictionary<MemberReference, Action>();
                 var missing = new HashSet<string>();

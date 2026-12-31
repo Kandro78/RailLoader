@@ -49,7 +49,7 @@ namespace RailLoader
                 string build = e.LoadedAssembly.ManifestModule.ModuleVersionId.ToString();
                 bool repair = build != GameBuild && File.Exists(Original);
                 Isolate(repair ? "RailLoader.SDK" : null);
-                if (repair) { StartRepaired(Path.Combine(Home, "repaired", build.Substring(0, 8) + "-" + typeof(Boot).Module.ModuleVersionId.ToString().Substring(0, 8))); return; }
+                if (repair) { StartRepaired(Path.Combine(Home, "repaired", build.Substring(0, 8) + "-" + typeof(Boot).Module.ModuleVersionId.ToString().Substring(0, 8)), build); return; }
                 if (build == GameBuild) try { KeepOriginal(); } catch (Exception ex) { File.AppendAllText(Path.Combine(Home, "original.log"), ex + Environment.NewLine); }
                 Start();
             }
@@ -70,7 +70,7 @@ namespace RailLoader
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static void StartRepaired(string folder)
+        private static void StartRepaired(string folder, string build)
         {
             Repaired = folder;
             string sdk = Path.Combine(folder, "RailLoader.SDK.dll"), loader = Path.Combine(folder, "RailLoader.Repaired.dll"), done = Path.Combine(folder, "missing.txt"); // written last
@@ -79,7 +79,7 @@ namespace RailLoader
                 Tell("Underrail was updated. RailLoader now adapts itself and your mods to the new version. That takes up to a minute, once; the game starts by itself afterwards.\n\nIf something does not work, look for a newer RailLoader. Keep a copy of your saves until then.");
                 Directory.CreateDirectory(folder);
                 if (!File.Exists(Repair.MapFile)) Repair.WriteMap();
-                System.Collections.Generic.List<string> missing = Repair.Write(Path.Combine(Lib, "RailLoader.SDK.dll"), sdk, null);
+                System.Collections.Generic.List<string> missing = Repair.Write(Path.Combine(Lib, "RailLoader.SDK.dll"), sdk, null, build);
                 missing.AddRange(Repair.Write(typeof(Boot).Assembly.Location, loader, "RailLoader.Repaired"));
                 File.WriteAllLines(done, missing);
             }

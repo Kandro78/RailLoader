@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><AssemblyName>Compatibility120</AssemblyName></PropertyGroup>
+  <ItemGroup>
+    <Reference Include="RailLoader.SDK"><HintPath>..\..\bin\dist\RailLoader\lib\RailLoader.SDK.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="0Harmony"><HintPath>$(BepInExDir)\0Harmony.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="underrail"><HintPath>$(GameDir)\underrail.exe</HintPath><Private>false</Private></Reference>
+    <Reference Include="Microsoft.Xna.Framework"><HintPath>$(XnaDir)\Microsoft.Xna.Framework\$(XnaVer)\Microsoft.Xna.Framework.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Microsoft.Xna.Framework.Game"><HintPath>$(XnaDir)\Microsoft.Xna.Framework.Game\$(XnaVer)\Microsoft.Xna.Framework.Game.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Microsoft.Xna.Framework.Graphics"><HintPath>$(XnaDir)\Microsoft.Xna.Framework.Graphics\$(XnaVer)\Microsoft.Xna.Framework.Graphics.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+</Project>

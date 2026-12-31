@@ -7,10 +7,12 @@
 # -VaultVox <folder>: also installs an extracted VaultVox (Nexus: underrailexpedition/mods/39) and checks that both work.
 # -Mods <folder>: tests other mods: installs the mods in that folder instead of RailLoader's test mods. One of them has to
 # drive the game (derive it from test\SelfTestMod\TestMod.cs). Any warning or error in the log is a failure then.
+# -Compatibility120 with -OldGame: exercise the Mods window and award XP to a new 1.2.0.20 player.
 # -OldGame <folder>: starts another version of the game from that folder instead, as after an update: RailLoader has to repair
 # itself. Goes as far as the main menu. That version uses the same saves folder, which is backed up and restored as always.
-param([switch]$Steam, [string]$OldGame, [string]$VaultVox, [string]$Mods, [int]$Timeout = 300, [int]$WaitLock = 120)
+param([switch]$Compatibility120, [switch]$Steam, [string]$OldGame, [string]$VaultVox, [string]$Mods, [int]$Timeout = 300, [int]$WaitLock = 120)
 $ErrorActionPreference = 'Stop'
+if ($Compatibility120 -and (!$OldGame -or $Steam -or $Mods)) { throw 'Use -Compatibility120 with -OldGame only' }
 $root = Split-Path $PSScriptRoot
 $props = (& dotnet msbuild "$root\src\SDK\RailLoader.SDK.csproj" -getProperty:GameDir -getProperty:TestTools | ConvertFrom-Json).Properties
 $g = if ($OldGame) { $OldGame } else { $props.GameDir }
@@ -74,6 +76,11 @@ try {
     if ($OldGame) {
         New-Item "$g\Mods", "$g\RailLoader\original" -ItemType Directory | Out-Null
         Copy-Item "$build\test\Mods\SampleMod" "$g\Mods" -Recurse
+        if ($Compatibility120) {
+            $probe = New-Item "$g\Mods\Compatibility120" -ItemType Directory
+            Copy-Item "$build\test\Compatibility120.dll" $probe.FullName
+            '{"id":"test.compatibility","assembly":"Compatibility120.dll"}' | Set-Content "$probe\mod.json" -Encoding ASCII
+        }
         $id = [regex]::Match([IO.File]::ReadAllText("$root\src\RailLoader\Boot.cs"), 'GameBuild = "(.+?)"').Groups[1].Value
         Copy-Item "$($props.GameDir)\underrail.exe" "$g\RailLoader\original\$id.exe"
     }
@@ -104,7 +111,11 @@ try {
             $box = Get-HiddenWindows $game | Where-Object Title -eq 'RailLoader' | Select-Object -First 1
             if ($box) { $told++; "message: $((Get-HiddenWindowChildren $box.Handle | ForEach-Object Title) -join ' ')"; [void][HiddenDesktop]::PostMessage($box.Handle, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 1 }
         }
-        Start-Sleep 10 # frames for the mods
+        if ($Compatibility120) {
+            $end = (Get-Date).AddSeconds(90)
+            while ((Get-Date) -lt $end -and (Get-HiddenJobPids $game) -and (Test-Path $log) -and
+                !(Select-String $log -Pattern 'PASS compatibility 1.2.0.20| ERROR ' -Quiet)) { Start-Sleep -Milliseconds 500 }
+        } else { Start-Sleep 10 } # frames for the mods
         $lines = @(Get-Content $log -Encoding UTF8 -ErrorAction SilentlyContinue); $lines
         $checks = [ordered]@{
             'told the player once' = $told -eq 1
@@ -112,7 +123,11 @@ try {
             'main menu reached' = [bool]($lines -match 'Main menu after')
             'sample mod loaded' = [bool]($lines -match 'Loaded Sample Mod')
             'still running' = [bool](Get-HiddenJobPids $game)
-            'no errors except for the windows' = -not ($lines -match ' ERROR ' -notmatch 'Mod windows are not available|Narrow buttons')
+            'no errors' = -not ($lines -match ' ERROR ')
+        }
+        if ($Compatibility120) {
+            $checks['rendered window and narrow frame'] = [bool]($lines -match 'PASS Mods and tooltip rendering')
+            $checks['awarded experience'] = [bool]($lines -match 'PASS compatibility 1.2.0.20')
         }
         $checks.GetEnumerator() | ForEach-Object { "$(if ($_.Value) { 'PASS' } else { 'FAIL' }) $($_.Key)" }
         Get-ChildItem $g -Filter 'CrashLog*' | Where-Object { $files -notmatch [regex]::Escape($_.FullName) } | ForEach-Object { "CRASH LOG $($_.Name)"; Get-Content $_.FullName; Remove-Item $_.FullName; $checks['crash'] = $false }
