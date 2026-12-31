@@ -59,13 +59,20 @@ namespace RailLoader
             protected override IList<PluginInfo> DiscoverPlugins()
             {
                 IList<PluginInfo> found = base.DiscoverPlugins();
+                var use = new List<PluginInfo>();
                 foreach (PluginInfo p in found)
                 {
                     bool off = Loader.IsOff(PluginKey(p.Metadata.GUID));
-                    if (!off && Boot.Repaired != null) AccessTools.PropertySetter(typeof(PluginInfo), nameof(PluginInfo.Location)).Invoke(p, new object[] { Repair.ModFile(p.Location, p.Metadata.GUID) });
-                    BepInExBridge.Plugins.Add(new Plugin { Off = off, Id = p.Metadata.GUID, Name = p.Metadata.Name, Version = p.Metadata.Version.ToString(), File = p.Location, Error = off ? null : "not started (see BepInEx\\LogOutput.log)" });
+                    string error = off ? null : "not started (see BepInEx\\LogOutput.log)";
+                    try
+                    {
+                        if (!off && Boot.Repaired != null) AccessTools.PropertySetter(typeof(PluginInfo), nameof(PluginInfo.Location)).Invoke(p, new object[] { Repair.ModFile(p.Location, p.Metadata.GUID) });
+                        if (!off) use.Add(p);
+                    }
+                    catch (Exception e) { error = e.Message; LogFile.Write("ERROR", p.Metadata.GUID, "Not loaded: " + error); }
+                    BepInExBridge.Plugins.Add(new Plugin { Off = off, Id = p.Metadata.GUID, Name = p.Metadata.Name, Version = p.Metadata.Version.ToString(), File = p.Location, Error = error });
                 }
-                return found.Where(p => !Loader.IsOff(PluginKey(p.Metadata.GUID))).ToList();
+                return use;
             }
 
             public override BasePlugin LoadPlugin(PluginInfo info, System.Reflection.Assembly assembly)

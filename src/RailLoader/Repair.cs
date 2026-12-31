@@ -23,6 +23,9 @@ namespace RailLoader
             public override AssemblyDefinition Resolve(AssemblyNameReference name) => name.Name == "underrail" ? original.Assembly : base.Resolve(name);
         }
 
+        // The names in such a DLL mean other things than the map says.
+        private sealed class OtherBuild : Exception { public OtherBuild(string name) : base("it is not made for Underrail " + Loader.GameVersion + ", which has no " + name + ". It may need a newer RailLoader") { } }
+
         public static string MapFile => Path.Combine(Boot.Repaired, "map.txt");
 
         // Lines of the map: T, old token, new token, old name, new name; or M/F, old token, class's new token, old name, new token, new name.
@@ -86,8 +89,10 @@ namespace RailLoader
         {
             if (Boot.Repaired == null) return file;
             string copy = file + "." + Path.GetFileName(Boot.Repaired);
-            if (File.Exists(copy) && File.GetLastWriteTimeUtc(copy) >= File.GetLastWriteTimeUtc(file)) return copy;
+            DateTime date = File.GetLastWriteTimeUtc(file); // the copy gets the same one: an updated mod may well be older than the copy
+            if (File.Exists(copy) && File.GetLastWriteTimeUtc(copy) == date) return copy;
             List<string> missing = Write(file, copy, null);
+            File.SetLastWriteTimeUtc(copy, date);
             if (missing.Count > 0) LogFile.Write("WARN ", id, "Repaired for this game version, without " + string.Join(", ", missing));
             return copy;
         }
@@ -107,17 +112,19 @@ namespace RailLoader
                     if (t is GenericParameter || t.Scope?.Name != "underrail") return;
                     Type(t.DeclaringType);
                     TypeDefinition d = t.Resolve();
-                    if (d == null || !types.TryGetValue(d.MetadataToken.ToInt32(), out string name)) { missing.Add(t.FullName); changes[t] = () => t.Name = Unmatched; return; }
+                    if (d == null) throw new OtherBuild(t.FullName);
+                    if (!types.TryGetValue(d.MetadataToken.ToInt32(), out string name)) { missing.Add(t.FullName); changes[t] = () => t.Name = Unmatched; return; }
                     int cut = name.LastIndexOfAny(new[] { '.', '/' });
                     changes[t] = () => { t.Name = name.Substring(cut + 1); if (t.DeclaringType == null) t.Namespace = cut < 0 ? "" : name.Substring(0, cut); };
                 }
                 void Member(MemberReference r)
                 {
                     if (r is MethodSpecification s) r = s.ElementMethod;
-                    if (r == null || r is IMemberDefinition || changes.ContainsKey(r) || r.DeclaringType?.GetElementType().Scope?.Name != "underrail") return;
+                    if (r == null || r is IMemberDefinition || r.DeclaringType is ArrayType || changes.ContainsKey(r) || r.DeclaringType?.GetElementType().Scope?.Name != "underrail") return;
                     IMemberDefinition d = r is MethodReference q ? (IMemberDefinition)q.Resolve() : ((FieldReference)r).Resolve();
-                    if (d != null && d.DeclaringType.Module != original) return; // inherited from .NET or XNA
-                    if (d == null || !members.TryGetValue(d.MetadataToken.ToInt32(), out string name)) { missing.Add(r.FullName); name = Unmatched; }
+                    if (d == null) throw new OtherBuild(r.FullName);
+                    if (d.DeclaringType.Module != original) return; // inherited from .NET or XNA
+                    if (!members.TryGetValue(d.MetadataToken.ToInt32(), out string name)) { missing.Add(r.FullName); name = Unmatched; }
                     changes[r] = () => r.Name = name;
                 }
                 void Attributes(ICustomAttributeProvider p)

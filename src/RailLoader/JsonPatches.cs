@@ -165,10 +165,18 @@ namespace RailLoader
                 if (known && !__result.a && !__result.b) continue; // a: restock, b: another delivery clears the shelves
                 Apply(p, errors =>
                 {
-                    coh item = ez2.a(p.Target);
-                    if (item == null) return; // the reason is listed already
-                    item.Stacks = (int)count;
-                    __result.c.Add(item);
+                    bk3 kind = ez2.b(p.Target);
+                    if (kind == null) return; // the reason is listed already
+                    int left = (int)count;
+                    // A restock leaves the best quality levels on the shelves (dvp.a), so those are only filled up.
+                    if (kind.bc() >= cr1.e) left -= merchant.ap7().z2().Where(i => i?.Definition?.a5() == kind.a5()).Sum(i => i.Stacks);
+                    while (left > 0) // the game would put two pistols into one slot
+                    {
+                        coh item = ez2.a(p.Target);
+                        item.Stacks = Math.Min(left, Math.Max(1, item.Definition.be()));
+                        left -= item.Stacks;
+                        __result.c.Add(item);
+                    }
                     if (!known || __result.a) __result.d.Add(delivery);
                 });
             }

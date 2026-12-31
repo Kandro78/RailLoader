@@ -21,8 +21,9 @@ Underrail's program is obfuscated: its classes have names like `dvp`, and a big 
 
 - It only works if RailLoader was started at least once before the update.
 - What has no match stays off instead of guessing. Window code that doesn't fit switches mod windows off; a mod with such a window isn't loaded.
+- A mod that was made for another game version than this RailLoader isn't loaded, and the log says why.
 - A mod's own extra DLLs, and names it looks up with plain reflection (`Type.GetMethod("abc")`), are not corrected. Harmony's `AccessTools` lookups are.
-- Tested between 1.3.1.2 and 1.2.0.20, where every name differs: the loader, the sample mod and its patches work, mod windows don't.
+- Tested between 1.3.1.2 and 1.2.0.20, where every name differs: the loader, the sample mod and its patches work, mod windows don't. Between 1.3.1.2 and 1.3.1.1, a small update, everything fits.
 
 Writing mods: see [AUTHORING.md](AUTHORING.md) and [Examples/SampleMod](Examples/SampleMod).
 

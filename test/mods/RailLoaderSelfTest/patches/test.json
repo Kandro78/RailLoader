@@ -5,7 +5,7 @@
     "weapons\\ak": { "wieght": 1 }
   },
   "newItems": {
-    "railloader.test\\pistol": { "base": "weapons\\glock17", "name": "New test pistol", "value": 1234 },
+    "railloader.test\\pistol": { "base": "weapons\\glock17", "name": "New test pistol", "value": 1234, "merchants": { "harold": 2 } },
     "railloader.test\\scrap": { "base": "components\\scraps\\metalscraps", "name": "New test scrap", "merchants": { "harold": 3 } },
     "railloader.test\\nobase": { "base": "no\\such\\base" },
     "railloader.test\\chain": { "base": "railloader.test\\pistol" },

@@ -520,14 +520,18 @@ public class SelfTest : TestMod
         Check("merchants sell new items", () =>
         {
             Merchant m = Merchant.All.FirstOrDefault() ?? throw new Exception("no merchant on this map");
-            var patch = ((System.Collections.IDictionary)Static(T("RailLoader", "RailLoader.JsonPatches"), "newItems"))[NewScrap];
-            ((Dictionary<string, object>)AccessTools.Field(patch.GetType(), "Merchants").GetValue(patch))[m.StoreId] = 3;
+            foreach (var add in new Dictionary<string, int> { { NewScrap, 3 }, { NewPistol, 2 } })
+            {
+                var patch = ((System.Collections.IDictionary)Static(T("RailLoader", "RailLoader.JsonPatches"), "newItems"))[add.Key];
+                ((Dictionary<string, object>)AccessTools.Field(patch.GetType(), "Merchants").GetValue(patch))[m.StoreId] = add.Value;
+            }
             Func<int> stock = () => m.Stock.Where(i => i.Name == "New test scrap").Sum(i => i.Count);
             Equal(0, stock(), "before ");
             ((dvp)m.Raw).aqc(); Equal(3, stock(), "at the next visit ");
             ((dvp)m.Raw).aqc(); Equal(3, stock(), "at the visit after that ");
             m.Restock(); Equal(3, stock(), "after a restock ");
-            return m.StoreId + " has 3";
+            Equal("1,1", string.Join(",", m.Stock.Where(i => i.Name == "New test pistol").Select(i => i.Count)), "pistols, one per slot ");
+            return m.StoreId + " has 3 and 2 single ones";
         });
     }
 

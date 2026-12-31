@@ -61,7 +61,7 @@ Only `id` matters to other mods; it defaults to the folder's name. A dependency'
 
 - A new item starts as a copy of `base`, an item of the game, with its patches. Every other value works as for `items`; `icon` takes the icon of another item (its `icon` in `ItemDefinition.Fields()`).
 - Start the name with your mod's id, so that it can't clash with another mod. Never change it later: saves know the item by it.
-- `merchants` names stores (files below `data\rules\stores`, without the ending) and how many each gets. They have them at your next visit, and again after each restock.
+- `merchants` names stores (files below `data\rules\stores`, without the ending) and how many each gets. They have them at your next visit, and each restock fills them up again.
 - To hand items out in other ways, use `Item.Create("yourname.mymod\\oldfaithful")` in C#. Other mods can patch your item under `items`.
 - The game stacks items by their `code`, and quests and recipes look for it too. A new item gets a code of its own; set `code` to the base's only if it should count as the base everywhere.
 - Without your mod, such items turn into useless "Unknown" ones; the save still loads. Tell your players to sell or drop them before they remove the mod.

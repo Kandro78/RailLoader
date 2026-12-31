@@ -73,15 +73,15 @@ namespace RailLoader
         private static void StartRepaired(string folder)
         {
             Repaired = folder;
-            string sdk = Path.Combine(folder, "RailLoader.SDK.dll"), loader = Path.Combine(folder, "RailLoader.Repaired.dll");
-            if (!File.Exists(loader))
+            string sdk = Path.Combine(folder, "RailLoader.SDK.dll"), loader = Path.Combine(folder, "RailLoader.Repaired.dll"), done = Path.Combine(folder, "missing.txt"); // written last
+            if (!File.Exists(done))
             {
                 Tell("Underrail was updated. RailLoader now adapts itself and your mods to the new version. That takes up to a minute, once; the game starts by itself afterwards.\n\nIf something does not work, look for a newer RailLoader. Keep a copy of your saves until then.");
                 Directory.CreateDirectory(folder);
                 if (!File.Exists(Repair.MapFile)) Repair.WriteMap();
                 System.Collections.Generic.List<string> missing = Repair.Write(Path.Combine(Lib, "RailLoader.SDK.dll"), sdk, null);
-                missing.AddRange(Repair.Write(typeof(Boot).Assembly.Location, loader, "RailLoader.Repaired")); // last: its presence says all is done
-                File.WriteAllLines(Path.Combine(folder, "missing.txt"), missing);
+                missing.AddRange(Repair.Write(typeof(Boot).Assembly.Location, loader, "RailLoader.Repaired"));
+                File.WriteAllLines(done, missing);
             }
             Probing("PRIVATE_BINPATH", folder.Substring(GameDir.Length + 1)); // or .NET would find the SDK in lib as well
             Assembly.Load("RailLoader.SDK");
